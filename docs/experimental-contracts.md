@@ -6,7 +6,7 @@ The first development slice covers M0 infrastructure and the M1 living VM positi
 
 ## M2 checkpoint and branch runner
 
-[E02a-001](E02a-001-closeout.md) verified the canonical codec and CLI no-op forks. The campaign integration gate below still requires transactional output segments and process termination tests.
+[E02a-001](E02a-001-closeout.md) verified the canonical codec and CLI no-op forks. [E02b-001](E02b-001-closeout.md) verified atomic checkpoint, event and metric commits within one trajectory. Campaign fork ancestry and the B01 evaluator remain separate integration steps.
 
 Store the canonical future-affecting state, including both simulation RNG streams, the ID allocator, buffers, resources, counters and completed tick. Store checkpoint files and immutable event and metric segments before publishing a single commit manifest with their hashes and ranges. Use a fresh staging path and publish the manifest atomically. Flush content and directory metadata when promising recovery from host power loss. Resume only from the last verified commit and preserve uncommitted segments for inspection. A no-op fork and an uninterrupted run must produce identical state, event suffix and report counts. Test by forcing process termination before and after each publication step.
 

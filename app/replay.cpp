@@ -98,17 +98,54 @@ void metrics(const ebl::World& world) {
               << l.admitted << ',' << l.rejected << ',' << l.dissipated << ',' << stored << '\n';
 }
 
-void advance(ebl::World& world, std::uint64_t ticks, const fs::path& out) {
+void write_events(std::ostream& output, const std::vector<ebl::LifecycleEvent>& events,
+                  std::uint64_t tick) {
+    for (std::size_t i = 0; i < events.size(); ++i) {
+        const auto& event = events[i];
+        output << "{\"schema\":1,\"tick\":" << tick << ",\"sequence\":" << i
+               << ",\"type\":\"" << (event.kind == ebl::EventKind::birth ? "birth" : "death")
+               << "\",\"entity\":" << event.entity << ",\"parent\":" << event.parent
+               << ",\"founder\":" << event.founder << ",\"cell\":" << event.cell << "}\n";
+    }
+}
+
+void advance(ebl::World& world, std::uint64_t ticks, const fs::path& out,
+             const std::optional<fs::path>& event_path) {
     if (fs::exists(fs::symlink_status(out))) {
         throw std::invalid_argument("output checkpoint already exists");
     }
+    std::optional<StagingFile> event_stage;
+    std::ofstream event_output;
+    std::vector<ebl::LifecycleEvent> events;
+    if (event_path) {
+        if (fs::exists(fs::symlink_status(*event_path)) ||
+            fs::absolute(*event_path).lexically_normal() == fs::absolute(out).lexically_normal()) {
+            throw std::invalid_argument("event output must be a fresh path distinct from the checkpoint");
+        }
+        event_stage.emplace(event_path->parent_path());
+        event_output.open(event_stage->file(), std::ios::binary);
+        if (!event_output) {
+            throw std::runtime_error("cannot open event output");
+        }
+    }
     metrics_header();
     for (std::uint64_t i = 0; i < ticks; ++i) {
-        world.step();
+        events.clear();
+        world.step(event_stage ? &events : nullptr);
         metrics(world);
+        if (event_stage) {
+            write_events(event_output, events, world.tick());
+        }
     }
     if (!std::cout.flush()) {
         throw std::runtime_error("cannot finish writing metrics");
+    }
+    if (event_stage) {
+        event_output.close();
+        if (!event_output) {
+            throw std::runtime_error("cannot finish writing events");
+        }
+        fs::create_hard_link(event_stage->file(), *event_path);
     }
     publish_checkpoint(out, world);
 }
@@ -123,25 +160,41 @@ std::uint64_t parse_ticks(std::string_view text) {
     return value;
 }
 
+std::optional<fs::path> parse_events(int argc, char** argv, int next) {
+    if (argc == next) {
+        return std::nullopt;
+    }
+    if (argc != next + 2 || std::string_view(argv[next]) != "--events") {
+        throw std::invalid_argument("expected optional --events PATH");
+    }
+    return fs::path(argv[next + 1]);
+}
+
 } // namespace
 
 std::optional<int> replay_command(int argc, char** argv) {
     const std::string_view command(argv[1]);
     if (command == "checkpoint") {
-        if (argc != 6 || std::string_view(argv[2]) != "--config" || std::string_view(argv[4]) != "--out") {
+        if (argc < 6 || std::string_view(argv[2]) != "--config" || std::string_view(argv[4]) != "--out") {
             throw std::invalid_argument("expected checkpoint --config PATH --out PATH");
         }
         const auto config = ebl::read_fixture_config(argv[3]);
+        auto ticks = config.ticks;
+        int next = 6;
+        if (argc >= 8 && std::string_view(argv[6]) == "--ticks") {
+            ticks = parse_ticks(argv[7]);
+            next = 8;
+        }
         ebl::World world(config.world, config.seed, ebl::replication_founder(config.founder_program));
-        advance(world, config.ticks, argv[5]);
+        advance(world, ticks, argv[5], parse_events(argc, argv, next));
     } else if (command == "resume") {
-        if (argc != 8 || std::string_view(argv[2]) != "--checkpoint" ||
+        if (argc < 8 || std::string_view(argv[2]) != "--checkpoint" ||
             std::string_view(argv[4]) != "--ticks" || std::string_view(argv[6]) != "--out") {
             throw std::invalid_argument("expected resume --checkpoint PATH --ticks N --out PATH");
         }
         const auto ticks = parse_ticks(argv[5]);
         auto world = load_checkpoint(argv[3]);
-        advance(world, ticks, argv[7]);
+        advance(world, ticks, argv[7], parse_events(argc, argv, 8));
     } else if (command == "inspect") {
         if (argc != 4 || std::string_view(argv[2]) != "--checkpoint") {
             throw std::invalid_argument("expected inspect --checkpoint PATH");

@@ -44,3 +44,7 @@ The [E02a replay panel](docs/E02a-001-closeout.md) verified eight no-op forks ov
 ```sh
 python3 scripts/check_replay.py --full --binary build/release/ebl --out runs/E02a-001-replay
 ```
+
+## Recoverable runs
+
+The [segment runner](docs/segment-commits.md) publishes checkpoints, lifecycle events, and metrics in one commit per segment. Resume verifies the saved chain and continues from its last published tick. [E02b](docs/E02b-001-closeout.md) verified nine process-termination cases.

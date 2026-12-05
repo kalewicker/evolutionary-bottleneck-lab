@@ -58,10 +58,18 @@ struct Counters {
     bool operator==(const Counters&) const = default;
 };
 
+enum class EventKind { birth, death };
+
+struct LifecycleEvent {
+    EventKind kind;
+    EntityId entity, parent, founder;
+    std::uint32_t cell;
+};
+
 class World {
 public:
     World(WorldConfig config, std::uint64_t seed, const Genome& founder);
-    void step();
+    void step(std::vector<LifecycleEvent>* events = nullptr);
     std::vector<std::uint8_t> checkpoint() const;
     static World restore(std::span<const std::uint8_t> bytes);
 
@@ -80,9 +88,9 @@ private:
                           EntityId founder, Genome genome, std::uint64_t born_at);
     std::uint32_t neighbor(std::uint32_t cell, std::uint32_t direction) const;
     bool pay(Organism& organism, std::uint32_t cost);
-    void die(EntityId id);
-    void execute(EntityId id, Organism& organism);
-    bool divide(EntityId id, Organism& parent);
+    void die(EntityId id, std::vector<LifecycleEvent>* events);
+    void execute(EntityId id, Organism& organism, std::vector<LifecycleEvent>* events);
+    bool divide(EntityId id, Organism& parent, std::vector<LifecycleEvent>* events);
     void mutate(Genome& genome);
 
     WorldConfig config_;

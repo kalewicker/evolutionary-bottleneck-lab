@@ -11,8 +11,8 @@ namespace {
 
 void usage(std::ostream& output) {
     output << "Usage: ebl {validate|fixture|calibrate} --config PATH\n";
-    output << "       ebl checkpoint --config PATH --out PATH\n"
-              "       ebl resume --checkpoint PATH --ticks N --out PATH\n"
+    output << "       ebl checkpoint --config PATH --out PATH [--ticks N] [--events PATH]\n"
+              "       ebl resume --checkpoint PATH --ticks N --out PATH [--events PATH]\n"
               "       ebl inspect --checkpoint PATH\n";
 }
 

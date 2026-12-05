@@ -106,15 +106,18 @@ bool World::pay(Organism& organism, std::uint32_t cost) {
     return true;
 }
 
-void World::die(EntityId id) {
+void World::die(EntityId id, std::vector<LifecycleEvent>* events) {
     const auto& organism = entities_.at(id);
+    if (events) {
+        events->push_back({EventKind::death, id, organism.parent, organism.founder, organism.cell});
+    }
     checked_add(ledger_.dissipated, organism.energy);
     cells_[organism.cell].occupant = 0;
     entities_.erase(id);
     checked_add(counters_.deaths, 1);
 }
 
-void World::step() {
+void World::step(std::vector<LifecycleEvent>* events) {
     if (tick_ == std::numeric_limits<std::uint64_t>::max()) {
         throw std::overflow_error("tick counter exhausted");
     }
@@ -142,16 +145,16 @@ void World::step() {
         auto& organism = entities_.at(id);
         checked_add(counters_.activations, 1);
         if (!pay(organism, 1)) {
-            die(id);
+            die(id, events);
             continue;
         }
         for (std::uint32_t i = 0; i < config_.quantum; ++i) {
             if (!pay(organism, 1)) {
-                die(id);
+                die(id, events);
                 break;
             }
             checked_add(counters_.instructions, 1);
-            execute(id, organism);
+            execute(id, organism, events);
         }
     }
     ++tick_;
@@ -173,7 +176,7 @@ void World::mutate(Genome& genome) {
     }
 }
 
-bool World::divide(EntityId id, Organism& parent) {
+bool World::divide(EntityId id, Organism& parent, std::vector<LifecycleEvent>* events) {
     checked_add(counters_.attempts, 1);
     if (parent.offspring.size() < 4 || parent.energy < config_.child_energy ||
         parent.energy - config_.child_energy < division_cost(parent.offspring.size())) {
@@ -204,15 +207,19 @@ bool World::divide(EntityId id, Organism& parent) {
         return false;
     }
 
-    add_organism(target, config_.child_energy, id, parent.founder, std::move(genome), tick_ + 1);
+    const auto child = add_organism(target, config_.child_energy, id, parent.founder,
+                                    std::move(genome), tick_ + 1);
     pay(parent, cost);
     parent.energy -= config_.child_energy;
     parent.offspring.clear();
     checked_add(counters_.births, 1);
+    if (events) {
+        events->push_back({EventKind::birth, child, id, parent.founder, target});
+    }
     return true;
 }
 
-void World::execute(EntityId id, Organism& organism) {
+void World::execute(EntityId id, Organism& organism, std::vector<LifecycleEvent>* events) {
     const auto pc = organism.pc;
     const auto instruction = organism.genome[pc];
     const auto length = static_cast<std::uint32_t>(organism.genome.size());
@@ -341,7 +348,7 @@ void World::execute(EntityId id, Organism& organism) {
             status(copied);
             break;
         }
-        case Op::divide: status(divide(id, organism)); break;
+        case Op::divide: status(divide(id, organism, events)); break;
         case Op::build:
         case Op::transfer:
         case Op::process: status(false); break;
