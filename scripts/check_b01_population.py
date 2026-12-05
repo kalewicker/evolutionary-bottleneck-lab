@@ -99,6 +99,7 @@ def audit(path, report, count, per_operator, seed):
                                               "accessible", "no_retained_gain_observed")})
     pooled = Counter({name: 0 for name in ("attempts_with_viable_parent_and_headroom",
                                           "viable_edits_with_headroom", "retained_gains_with_headroom",
+                                          "invalid_attempts_with_headroom",
                                           "valid_attempts", "invalid_attempts", "arena_ticks")})
     union = set()
     sampled_genotypes = set()
@@ -116,11 +117,12 @@ def audit(path, report, count, per_operator, seed):
                 "seeded mutation inventory disagrees")
         counts = Counter({key: 0 for key in ("viable", "viable_retained", "viable_gain",
                                               "viable_retained_gain")})
+        invalid = 0
         for attempt in attempts:
             trial = attempt["phenotype"]
             if attempt["site"] is None:
                 require(trial is None, "invalid structural attempt was scored")
-                pooled["invalid_attempts"] += 1
+                invalid += 1
                 continue
             viable, found = phenotype(trial)
             pooled["valid_attempts"] += 1
@@ -132,8 +134,10 @@ def audit(path, report, count, per_operator, seed):
             counts["viable_gain"] += viable and gained
             counts["viable_retained_gain"] += viable and kept and gained
         headroom = 2 - len(parental)
+        pooled["invalid_attempts"] += invalid
         if viable_parent and headroom:
             pooled["attempts_with_viable_parent_and_headroom"] += len(attempts)
+            pooled["invalid_attempts_with_headroom"] += invalid
             pooled["viable_edits_with_headroom"] += counts["viable"]
             pooled["retained_gains_with_headroom"] += counts["viable_retained_gain"]
         status = ("parent_nonviable" if not viable_parent else

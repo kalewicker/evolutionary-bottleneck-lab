@@ -41,5 +41,7 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_b01_accessibility.py" --binary $<TARGET_FILE:ebl>)
         add_test(NAME b01_population COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_b01_population.py" --binary $<TARGET_FILE:ebl>)
+        add_test(NAME e03_eligibility COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_e03_eligibility.py")
     endif()
 endif()
