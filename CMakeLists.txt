@@ -35,5 +35,7 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_replay.py" --binary $<TARGET_FILE:ebl>)
         add_test(NAME segment_crash_recovery COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_segment_recovery.py" --binary $<TARGET_FILE:ebl>)
+        add_test(NAME branch_ancestry COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_branch_ancestry.py" --binary $<TARGET_FILE:ebl>)
     endif()
 endif()

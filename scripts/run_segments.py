@@ -5,6 +5,7 @@ import argparse
 from collections import Counter
 from contextlib import contextmanager
 import csv
+from dataclasses import dataclass
 import fcntl
 import hashlib
 import json
@@ -19,6 +20,17 @@ METRICS = (
     "tick live births deaths division_attempts activations instructions invalid_edits "
     "unaffordable_edits initial admitted rejected dissipated stored"
 ).split()
+
+
+@dataclass(frozen=True)
+class Commit:
+    manifest: dict
+    digest: str
+    folder: Path
+
+    @property
+    def checkpoint(self):
+        return self.folder / FILES[0]
 
 
 def require(condition, message):
@@ -121,17 +133,43 @@ def boundary(registration, previous):
 def registration_at(root):
     path = root / "run.json"
     registration = read_json(path)
-    require(registration["schema"] == 1 and
-            1 <= registration["segment_ticks"] <= registration["ticks"] <= 100_000,
+    ancestor = registration.get("ancestor")
+    start = ancestor["tick"] if ancestor is not None else 0
+    require(registration["schema"] == 1 and 0 <= start < registration["ticks"] <= 100_000 and
+            1 <= registration["segment_ticks"] <= registration["ticks"] - start,
             "invalid run registration")
     return registration, sha256(path)
 
 
-def verified_chain(root, registration, run_hash):
-    previous = None
-    parent_hash = None
+def verified_ancestor(root, registration, lineage):
+    pinned = registration.get("ancestor")
+    if pinned is None:
+        return None
+    source = Path(pinned["run"])
+    require(not source.is_absolute(), "ancestral run locator must be relative")
+    source = (root / source).resolve()
+    ancestor_registration, ancestor_hash = registration_at(source)
+    require(ancestor_hash == pinned["run_sha256"], "ancestral registration digest mismatch")
+    require(ancestor_registration["binary_sha256"] == registration["binary_sha256"],
+            "ancestral worker binary mismatch")
+    chain, _ = verified_chain(source, ancestor_registration, ancestor_hash,
+                              through=pinned["tick"], lineage=lineage)
+    anchor = chain[-1]
+    require(anchor.digest == pinned["commit_sha256"] and
+            anchor.manifest["sha256"][FILES[0]] == pinned["checkpoint_sha256"],
+            "ancestral commit or checkpoint digest mismatch")
+    return anchor
+
+
+def verified_chain(root, registration, run_hash, *, through=None, lineage=frozenset()):
+    require(root not in lineage, "cyclic run ancestry")
+    anchor = verified_ancestor(root, registration, lineage | {root})
+    previous = anchor.manifest if anchor is not None else None
+    parent_hash = anchor.digest if anchor is not None else None
     chain = []
     for path in sorted((root / "commits").iterdir()):
+        if through is not None and path.name > f"{through:020d}.json":
+            break
         commit = read_json(path)
         start, end = boundary(registration, previous)
         require(previous is None or start < end, "commit after end of run")
@@ -158,12 +196,17 @@ def verified_chain(root, registration, run_hash):
                 "checkpoint observation disagrees with segment end")
         previous = commit
         parent_hash = sha256(path)
-        chain.append(commit)
-    return chain, parent_hash
+        chain.append(Commit(commit, parent_hash, folder))
+        if end == through:
+            break
+    if through is not None:
+        require(chain and chain[-1].manifest["end_tick"] == through,
+                f"no published ancestral commit at tick {through}")
+    return chain, anchor
 
 
-def commit_segment(root, binary, registration, run_hash, previous, parent_hash, stage):
-    start, end = boundary(registration, previous)
+def commit_segment(root, binary, registration, run_hash, previous, stage):
+    start, end = boundary(registration, previous.manifest if previous is not None else None)
     folder = Path(tempfile.mkdtemp(prefix="attempt-", dir=root / "segments"))
     stage("attempt_reserved", end)
     if previous is None:
@@ -171,8 +214,7 @@ def commit_segment(root, binary, registration, run_hash, previous, parent_hash, 
         config.write_text(registration["config"], encoding="utf-8")
         args = ["checkpoint", "--config", config, "--out", folder / FILES[0], "--ticks", "0"]
     else:
-        parent = root / "segments" / previous["segment"] / FILES[0]
-        args = ["resume", "--checkpoint", parent, "--ticks", str(end - start),
+        args = ["resume", "--checkpoint", previous.checkpoint, "--ticks", str(end - start),
                 "--out", folder / FILES[0]]
     args += ["--events", folder / FILES[1]]
     with (folder / FILES[2]).open("xb") as metrics, (folder / "worker.stderr").open("xb") as errors:
@@ -180,7 +222,7 @@ def commit_segment(root, binary, registration, run_hash, previous, parent_hash, 
     stage("worker_finished", end)
 
     terminal = inspect(binary, folder / FILES[0])
-    base = previous["terminal_metrics"] if previous is not None else terminal
+    base = previous.manifest["terminal_metrics"] if previous is not None else terminal
     require(terminal["tick"] == end and read_segment(folder, start, end, base) == terminal,
             "worker outputs disagree with scheduled segment")
     hashes = {}
@@ -188,7 +230,8 @@ def commit_segment(root, binary, registration, run_hash, previous, parent_hash, 
         hashes[name] = sha256(folder / name)
         stage(step, end)
     commit = {
-        "schema": 1, "run_sha256": run_hash, "previous_sha256": parent_hash,
+        "schema": 1, "run_sha256": run_hash,
+        "previous_sha256": previous.digest if previous is not None else None,
         "start_tick": start, "end_tick": end, "segment": folder.name,
         "sha256": hashes, "terminal_metrics": terminal,
     }
@@ -198,28 +241,33 @@ def commit_segment(root, binary, registration, run_hash, previous, parent_hash, 
     stage("manifest_staged", end)
     os.link(draft, target)
     stage("manifest_published", end)
-    return commit, sha256(target)
+    return Commit(commit, sha256(target), folder)
 
 
-def run_status(root, registration, chain):
-    used = {commit["segment"] for commit in chain}
+def run_status(root, registration, chain, anchor):
+    used = {commit.folder.name for commit in chain}
     saved = set(path.name for path in (root / "segments").iterdir())
-    last = chain[-1]["terminal_metrics"] if chain else None
-    return {
+    head = chain[-1] if chain else anchor
+    last = head.manifest["terminal_metrics"] if head is not None else None
+    status = {
         "complete": last is not None and last["tick"] == registration["ticks"],
         "target_tick": registration["ticks"], "commits": len(chain),
         "uncommitted_attempts": len(saved - used), "terminal_metrics": last,
     }
+    if anchor is not None:
+        status["fork_tick"] = anchor.manifest["end_tick"]
+        status["ancestor_commit_sha256"] = anchor.digest
+    return status
 
 
 def continue_run(root, binary, registration, run_hash, stage):
     require(sha256(binary) == registration["binary_sha256"], "worker binary differs from registration")
-    chain, parent_hash = verified_chain(root, registration, run_hash)
-    while not chain or chain[-1]["end_tick"] < registration["ticks"]:
-        commit, parent_hash = commit_segment(root, binary, registration, run_hash,
-                                             chain[-1] if chain else None, parent_hash, stage)
-        chain.append(commit)
-    return run_status(root, registration, chain)
+    chain, anchor = verified_chain(root, registration, run_hash)
+    head = chain[-1] if chain else anchor
+    while head is None or head.manifest["end_tick"] < registration["ticks"]:
+        head = commit_segment(root, binary, registration, run_hash, head, stage)
+        chain.append(head)
+    return run_status(root, registration, chain, anchor)
 
 
 def ignore_stage(name, end):
@@ -232,6 +280,32 @@ def start(root, binary, config, ticks, segment_ticks, stage=ignore_stage):
         "schema": 1, "ticks": ticks, "segment_ticks": segment_ticks,
         "binary_sha256": sha256(binary), "config": config.read_text(encoding="utf-8"),
     }
+    return start_registered(root, binary, registration, stage)
+
+
+def fork(root, binary, ancestor, at_tick, ticks, segment_ticks, stage=ignore_stage):
+    require(0 <= at_tick < ticks <= 100_000 and 1 <= segment_ticks <= ticks - at_tick,
+            "require a positive branch interval within the target horizon")
+    root, ancestor = root.resolve(), ancestor.resolve()
+    require(root != ancestor and ancestor not in root.parents,
+            "branch directory must be outside the ancestral run directory")
+    source_registration, run_hash = registration_at(ancestor)
+    worker_hash = sha256(binary)
+    require(worker_hash == source_registration["binary_sha256"],
+            "worker binary differs from ancestral registration")
+    chain, _ = verified_chain(ancestor, source_registration, run_hash, through=at_tick)
+    anchor = chain[-1]
+    registration = {
+        "schema": 1, "ticks": ticks, "segment_ticks": segment_ticks, "binary_sha256": worker_hash,
+        "ancestor": {
+            "run": os.path.relpath(ancestor, root), "tick": at_tick, "run_sha256": run_hash,
+            "commit_sha256": anchor.digest, "checkpoint_sha256": anchor.manifest["sha256"][FILES[0]],
+        },
+    }
+    return start_registered(root, binary, registration, stage)
+
+
+def start_registered(root, binary, registration, stage):
     root.mkdir(parents=True)
     with exclusive(root):
         (root / "segments").mkdir()
@@ -251,8 +325,8 @@ def resume(root, binary, stage=ignore_stage):
 def verify(root):
     with exclusive(root):
         registration, run_hash = registration_at(root)
-        chain, _ = verified_chain(root, registration, run_hash)
-        return run_status(root, registration, chain)
+        chain, anchor = verified_chain(root, registration, run_hash)
+        return run_status(root, registration, chain, anchor)
 
 
 def main():
@@ -260,19 +334,26 @@ def main():
     actions = parser.add_subparsers(dest="command", required=True)
     fresh = actions.add_parser("start")
     fresh.add_argument("--config", type=Path, required=True)
-    fresh.add_argument("--ticks", type=int, required=True)
-    fresh.add_argument("--segment-ticks", type=int, required=True)
+    branch = actions.add_parser("fork")
+    branch.add_argument("--ancestor", type=Path, required=True)
+    branch.add_argument("--at-tick", type=int, required=True)
+    for action in (fresh, branch):
+        action.add_argument("--ticks", type=int, required=True)
+        action.add_argument("--segment-ticks", type=int, required=True)
     existing = actions.add_parser("resume")
     check = actions.add_parser("verify")
-    for action in (fresh, existing, check):
+    for action in (fresh, branch, existing, check):
         action.add_argument("--out", type=Path, required=True)
-    for action in (fresh, existing):
+    for action in (fresh, branch, existing):
         action.add_argument("--binary", type=Path, required=True)
     args = parser.parse_args()
     try:
         root = args.out.resolve()
         if args.command == "start":
             result = start(root, args.binary.resolve(), args.config, args.ticks, args.segment_ticks)
+        elif args.command == "fork":
+            result = fork(root, args.binary.resolve(), args.ancestor, args.at_tick,
+                          args.ticks, args.segment_ticks)
         elif args.command == "resume":
             result = resume(root, args.binary.resolve())
         else:
