@@ -222,22 +222,23 @@ void probe(int argc, char** argv) {
     print_b01(found->second.genome, world.tick(), id);
 }
 
-void population_probe(int argc, char** argv) {
+void population_probe(int argc, char** argv, bool endpoint) {
+    const std::string_view draw_option = endpoint ? "--draws" : "--edits-per-operator";
     if (argc != 10 || std::string_view(argv[2]) != "--checkpoint" ||
-        std::string_view(argv[4]) != "--entities" || std::string_view(argv[6]) != "--edits-per-operator" ||
+        std::string_view(argv[4]) != "--entities" || std::string_view(argv[6]) != draw_option ||
         std::string_view(argv[8]) != "--seed") {
-        throw std::invalid_argument("expected b01-population --checkpoint PATH --entities N "
-                                    "--edits-per-operator N --seed N");
+        throw std::invalid_argument("expected --checkpoint PATH --entities N " +
+                                    std::string(draw_option) + " N --seed N");
     }
     const auto entities = decimal(argv[5], "expected an integer entity count");
     const auto edits = decimal(argv[7], "expected an integer edit count");
     const auto seed = decimal(argv[9], "expected an integer seed");
     if (entities == 0 || entities > 256 || edits == 0 || edits > 1024) {
-        throw std::invalid_argument("expected entities in [1, 256] and edits per operator in [1, 1024]");
+        throw std::invalid_argument("expected entities in [1, 256] and draws in [1, 1024]");
     }
     const auto world = load_checkpoint(argv[3]);
-    print_population_b01(world, static_cast<std::uint32_t>(entities),
-                         static_cast<std::uint32_t>(edits), seed);
+    auto print = endpoint ? print_b01_endpoint : print_population_b01;
+    print(world, static_cast<std::uint32_t>(entities), static_cast<std::uint32_t>(edits), seed);
 }
 
 } // namespace
@@ -285,7 +286,9 @@ std::optional<int> replay_command(int argc, char** argv) {
     } else if (command == "b01-probe") {
         probe(argc, argv);
     } else if (command == "b01-population") {
-        population_probe(argc, argv);
+        population_probe(argc, argv, false);
+    } else if (command == "b01-endpoint") {
+        population_probe(argc, argv, true);
     } else {
         return std::nullopt;
     }

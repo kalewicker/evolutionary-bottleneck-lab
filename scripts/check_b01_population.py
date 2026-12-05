@@ -15,14 +15,16 @@ OPERATIONS = ("substitution", "insertion", "deletion")
 
 
 class Pcg:
-    def __init__(self, seed, domain):
-        mix = (seed + domain * 0x9E3779B97F4A7C15) & MASK
-        mix = ((mix ^ (mix >> 30)) * 0xBF58476D1CE4E5B9) & MASK
-        mix = ((mix ^ (mix >> 27)) * 0x94D049BB133111EB) & MASK
+    def __init__(self, seed, domain, *, derived=True):
+        if derived:
+            mix = (seed + domain * 0x9E3779B97F4A7C15) & MASK
+            mix = ((mix ^ (mix >> 30)) * 0xBF58476D1CE4E5B9) & MASK
+            mix = ((mix ^ (mix >> 27)) * 0x94D049BB133111EB) & MASK
+            seed = mix ^ (mix >> 31)
         self.state = 0
         self.increment = (domain << 1) | 1
         self.next()
-        self.state = (self.state + (mix ^ (mix >> 31))) & MASK
+        self.state = (self.state + seed) & MASK
         self.next()
 
     def next(self):

@@ -67,6 +67,14 @@ struct BlockInsertion {
     std::uint32_t before{}, length{}, gap{}, source{}, retained{};
 };
 
+struct MutationResult {
+    std::optional<BlockInsertion> block;
+    std::uint32_t attempts{};
+};
+
+MutationResult mutate_offspring(Genome& genome, const WorldConfig& config,
+                                InsertionPolicy policy, Rng& rng);
+
 struct InsertionEvent {
     BlockInsertion block;
     std::uint32_t final_length{}, paid{};
@@ -94,6 +102,7 @@ public:
 
     std::uint64_t tick() const { return tick_; }
     const auto& entities() const { return entities_; }
+    const auto& config() const { return config_; }
     const auto& cells() const { return cells_; }
     const Ledger& ledger() const { return ledger_; }
     const Counters& counters() const { return counters_; }
@@ -110,7 +119,6 @@ private:
     void die(EntityId id, std::vector<LifecycleEvent>* events);
     void execute(EntityId id, Organism& organism, std::vector<LifecycleEvent>* events);
     bool divide(EntityId id, Organism& parent, std::vector<LifecycleEvent>* events);
-    std::optional<BlockInsertion> mutate(Genome& genome);
 
     WorldConfig config_;
     Rng scheduler_, mutation_;

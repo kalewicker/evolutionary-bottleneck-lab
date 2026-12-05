@@ -51,8 +51,24 @@ struct SampledAssessment {
     std::vector<SampledEdit> edits;
 };
 
+inline constexpr std::array<std::uint32_t, 3> endpoint_depths{1, 2, 4};
+
+struct EndpointDraw {
+    std::uint32_t edits{}, final_length{};
+    bool changed{};
+    std::optional<Phenotype> phenotype;
+};
+
+struct EndpointAssessment {
+    Phenotype parent;
+    std::array<std::vector<EndpointDraw>, endpoint_depths.size()> common;
+    std::vector<EndpointDraw> native;
+};
+
 Assessment assess(const Genome& parent);
 SampledAssessment sample_edits(const Genome& parent, std::uint32_t per_operator, Rng& rng);
+EndpointAssessment assess_endpoint(const Genome& parent, const WorldConfig& config,
+                                   InsertionPolicy policy, std::uint32_t draws, Rng& common, Rng& native);
 std::vector<EntityId> sample_entities(const World& world, std::uint32_t count, Rng& rng);
 Genome fixture_genome(bool exhausted);
 

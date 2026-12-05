@@ -62,6 +62,38 @@ Phenotype phenotype(const Genome& genome) {
     return result;
 }
 
+bool apply_unit_edit(Genome& genome, std::uint32_t max_genome, Rng& rng, SampledEdit& edit) {
+    const auto size = static_cast<std::uint32_t>(genome.size());
+    const auto kind = edit.kind;
+    if ((kind == EditKind::insertion && size == max_genome) ||
+        (kind == EditKind::deletion && size == 4)) {
+        return false;
+    }
+    const auto site = rng.bounded(size + (kind == EditKind::insertion ? 1U : 0U));
+    edit.site = site;
+    switch (kind) {
+        case EditKind::substitution:
+            do {
+                edit.word = random_instruction(rng);
+            } while (*edit.word == genome[site]);
+            genome[site] = *edit.word;
+            break;
+        case EditKind::insertion:
+            edit.word = random_instruction(rng);
+            genome.insert(genome.begin() + site, *edit.word);
+            break;
+        case EditKind::deletion:
+            genome.erase(genome.begin() + site);
+            break;
+    }
+    return true;
+}
+
+EndpointDraw endpoint_draw(const Genome& parent, const Genome& mutant, std::uint32_t attempts, bool valid) {
+    return {attempts, static_cast<std::uint32_t>(mutant.size()), mutant != parent,
+            valid ? std::optional{phenotype(mutant)} : std::nullopt};
+}
+
 } // namespace
 
 bool Phenotype::viable() const {
@@ -94,35 +126,46 @@ Assessment assess(const Genome& parent) {
 SampledAssessment sample_edits(const Genome& parent, std::uint32_t per_operator, Rng& rng) {
     SampledAssessment result{phenotype(parent), {}};
     result.edits.reserve(3 * per_operator);
-    const auto size = static_cast<std::uint32_t>(parent.size());
     for (const auto kind : {EditKind::substitution, EditKind::insertion, EditKind::deletion}) {
         for (std::uint32_t attempt = 0; attempt < per_operator; ++attempt) {
             SampledEdit edit{kind, {}, {}, {}};
-            if ((kind == EditKind::insertion && size == 1024) ||
-                (kind == EditKind::deletion && size == 4)) {
-                result.edits.push_back(edit);
-                continue;
-            }
-            const auto site = rng.bounded(size + (kind == EditKind::insertion ? 1U : 0U));
-            edit.site = site;
             auto mutant = parent;
-            switch (kind) {
-                case EditKind::substitution:
-                    do {
-                        edit.word = random_instruction(rng);
-                    } while (*edit.word == parent[site]);
-                    mutant[site] = *edit.word;
-                    break;
-                case EditKind::insertion:
-                    edit.word = random_instruction(rng);
-                    mutant.insert(mutant.begin() + site, *edit.word);
-                    break;
-                case EditKind::deletion:
-                    mutant.erase(mutant.begin() + site);
-                    break;
+            if (apply_unit_edit(mutant, 1024, rng, edit)) {
+                edit.phenotype = phenotype(mutant);
             }
-            edit.phenotype = phenotype(mutant);
             result.edits.push_back(std::move(edit));
+        }
+    }
+    return result;
+}
+
+EndpointAssessment assess_endpoint(const Genome& parent, const WorldConfig& config,
+                                   InsertionPolicy policy, std::uint32_t draws, Rng& common, Rng& native) {
+    EndpointAssessment result{phenotype(parent), {}, {}};
+    for (std::size_t index = 0; index < endpoint_depths.size(); ++index) {
+        const auto depth = endpoint_depths[index];
+        auto& bin = result.common[index];
+        bin.reserve(draws);
+        for (std::uint32_t n = 0; n < draws; ++n) {
+            auto mutant = parent;
+            bool valid = true;
+            for (std::uint32_t step = 0; step < depth; ++step) {
+                SampledEdit edit{static_cast<EditKind>(common.bounded(3)), {}, {}, {}};
+                valid = apply_unit_edit(mutant, config.max_genome, common, edit) && valid;
+            }
+            bin.push_back(endpoint_draw(parent, mutant, depth, valid));
+        }
+    }
+    result.native.reserve(draws);
+    for (std::uint32_t n = 0; n < draws; ++n) {
+        auto mutant = parent;
+        const auto mutation = mutate_offspring(mutant, config, policy, native);
+        const bool valid = mutant.size() >= 4 && mutant.size() <= config.max_genome;
+        if (valid && mutant == parent) {
+            result.native.push_back({mutation.attempts, static_cast<std::uint32_t>(mutant.size()), false,
+                                     result.parent});
+        } else {
+            result.native.push_back(endpoint_draw(parent, mutant, mutation.attempts, valid));
         }
     }
     return result;

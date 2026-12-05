@@ -192,6 +192,40 @@ def checkpoint_policy(path):
         return POLICIES[value]
 
 
+def transition_fields(chain, old_worker, new_worker):
+    require(len(chain) >= 2, "worker transition requires an archived segment and its preceding commit")
+    previous, anchor = chain[-2:]
+    require(checkpoint_policy(previous.checkpoint) == checkpoint_policy(anchor.checkpoint) == "ordinary",
+            "worker transition requires an ordinary archived segment")
+    return {
+        "source_binary_sha256": old_worker, "destination_binary_sha256": new_worker,
+        "previous_commit_sha256": previous.digest, "anchor_commit_sha256": anchor.digest,
+        "payload_sha256": anchor.manifest["sha256"],
+    }
+
+
+def replay_transition(binary, chain, old_worker, new_worker):
+    receipt = transition_fields(chain, old_worker, new_worker)
+    previous, anchor = chain[-2:]
+    ticks = anchor.manifest["end_tick"] - previous.manifest["end_tick"]
+    with tempfile.TemporaryDirectory(prefix="ebl-worker-transition-") as directory:
+        folder = Path(directory)
+        with (folder / FILES[2]).open("xb") as metrics:
+            subprocess.run([binary, "resume", "--checkpoint", previous.checkpoint,
+                            "--ticks", str(ticks), "--out", folder / FILES[0],
+                            "--events", folder / FILES[1]], check=True, stdout=metrics)
+        observed = {name: sha256(folder / name) for name in FILES}
+    require(observed == receipt["payload_sha256"] and sha256(binary) == new_worker,
+            "worker transition replay differs from the pinned segment or binary")
+    return receipt
+
+
+def verify_worker(binary, ancestor, at_tick):
+    registration, digest = registration_at(ancestor)
+    chain, _ = verified_chain(ancestor, registration, digest, through=at_tick)
+    return replay_transition(binary, chain, registration["binary_sha256"], sha256(binary))
+
+
 def verified_ancestor(root, registration, lineage):
     pinned = registration.get("ancestor")
     if pinned is None:
@@ -201,14 +235,19 @@ def verified_ancestor(root, registration, lineage):
     source = (root / source).resolve()
     ancestor_registration, ancestor_hash = registration_at(source)
     require(ancestor_hash == pinned["run_sha256"], "ancestral registration digest mismatch")
-    require(ancestor_registration["binary_sha256"] == registration["binary_sha256"],
-            "ancestral worker binary mismatch")
+    old_worker, worker = ancestor_registration["binary_sha256"], registration["binary_sha256"]
     chain, _ = verified_chain(source, ancestor_registration, ancestor_hash,
                               through=pinned["tick"], lineage=lineage)
     anchor = chain[-1]
     require(anchor.digest == pinned["commit_sha256"] and
             anchor.manifest["sha256"][FILES[0]] == pinned["checkpoint_sha256"],
             "ancestral commit or checkpoint digest mismatch")
+    receipt = pinned.get("worker_transition")
+    if old_worker != worker:
+        require(receipt is not None and receipt == transition_fields(chain, old_worker, worker),
+                "ancestral worker transition receipt mismatch")
+    else:
+        require(receipt is None, "unexpected worker transition for matching binaries")
     return anchor
 
 
@@ -340,7 +379,8 @@ def start(root, binary, config, ticks, segment_ticks, stage=ignore_stage):
     return start_registered(root, binary, registration, stage)
 
 
-def fork(root, binary, ancestor, at_tick, ticks, segment_ticks, stage=ignore_stage, *, insertion_policy=None):
+def fork(root, binary, ancestor, at_tick, ticks, segment_ticks, stage=ignore_stage, *,
+         insertion_policy=None, verify_worker_transition=False):
     require(0 <= at_tick < ticks <= 100_000 and 1 <= segment_ticks <= ticks - at_tick,
             "require a positive branch interval within the target horizon")
     root, ancestor = root.resolve(), ancestor.resolve()
@@ -348,7 +388,8 @@ def fork(root, binary, ancestor, at_tick, ticks, segment_ticks, stage=ignore_sta
             "branch directory must be outside the ancestral run directory")
     source_registration, run_hash = registration_at(ancestor)
     worker_hash = sha256(binary)
-    require(worker_hash == source_registration["binary_sha256"],
+    old_worker = source_registration["binary_sha256"]
+    require(worker_hash == old_worker or verify_worker_transition,
             "worker binary differs from ancestral registration")
     chain, _ = verified_chain(ancestor, source_registration, run_hash, through=at_tick)
     anchor = chain[-1]
@@ -363,6 +404,8 @@ def fork(root, binary, ancestor, at_tick, ticks, segment_ticks, stage=ignore_sta
             "commit_sha256": anchor.digest, "checkpoint_sha256": anchor.manifest["sha256"][FILES[0]],
         },
     }
+    if worker_hash != old_worker:
+        registration["ancestor"]["worker_transition"] = replay_transition(binary, chain, old_worker, worker_hash)
     policy = insertion_policy or source_policy
     if policy != "ordinary":
         registration["insertion_policy"] = policy
@@ -402,6 +445,10 @@ def main():
     branch.add_argument("--ancestor", type=Path, required=True)
     branch.add_argument("--at-tick", type=int, required=True)
     branch.add_argument("--insertion-policy", choices=list(POLICIES.values()))
+    branch.add_argument("--verify-worker-transition", action="store_true")
+    witness = actions.add_parser("verify-worker")
+    witness.add_argument("--ancestor", type=Path, required=True)
+    witness.add_argument("--at-tick", type=int, required=True)
     for action in (fresh, branch):
         action.add_argument("--ticks", type=int, required=True)
         action.add_argument("--segment-ticks", type=int, required=True)
@@ -409,20 +456,23 @@ def main():
     check = actions.add_parser("verify")
     for action in (fresh, branch, existing, check):
         action.add_argument("--out", type=Path, required=True)
-    for action in (fresh, branch, existing):
+    for action in (fresh, branch, existing, witness):
         action.add_argument("--binary", type=Path, required=True)
     args = parser.parse_args()
     try:
-        root = args.out.resolve()
-        if args.command == "start":
+        if args.command == "verify-worker":
+            result = verify_worker(args.binary.resolve(), args.ancestor.resolve(), args.at_tick)
+        elif args.command == "start":
+            root = args.out.resolve()
             result = start(root, args.binary.resolve(), args.config, args.ticks, args.segment_ticks)
         elif args.command == "fork":
-            result = fork(root, args.binary.resolve(), args.ancestor, args.at_tick,
-                          args.ticks, args.segment_ticks, insertion_policy=args.insertion_policy)
+            result = fork(args.out.resolve(), args.binary.resolve(), args.ancestor, args.at_tick,
+                          args.ticks, args.segment_ticks, insertion_policy=args.insertion_policy,
+                          verify_worker_transition=args.verify_worker_transition)
         elif args.command == "resume":
-            result = resume(root, args.binary.resolve())
+            result = resume(args.out.resolve(), args.binary.resolve())
         else:
-            result = verify(root)
+            result = verify(args.out.resolve())
     except (ValueError, OSError, KeyError, TypeError, struct.error, subprocess.SubprocessError) as error:
         parser.exit(2, f"run_segments: {error}\n")
     print(json.dumps(result, sort_keys=True))

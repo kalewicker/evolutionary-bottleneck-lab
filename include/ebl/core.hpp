@@ -13,7 +13,9 @@ inline void checked_add(std::uint64_t& target, std::uint64_t amount) {
     target += amount;
 }
 
-enum class Stream : std::uint64_t { initialization = 1, scheduler, mutation, probe_sample, probe_edits };
+enum class Stream : std::uint64_t {
+    initialization = 1, scheduler, mutation, probe_sample, probe_edits, endpoint_common, endpoint_native
+};
 
 class Rng {
 public:

@@ -41,3 +41,20 @@ The population command samples living entity IDs without replacement, with equal
 Kernel `stratified-one-edit-v1` makes the requested number of independent attempts for each of substitution, insertion and deletion. Positions are uniform over the original instruction indices or the insertion gaps. Replacement words use the VM's opcode and operand generator, with unchanged substitutions redrawn. Each attempted edit starts from the untouched parent. Length-limited attempts remain in the denominator and carry null outcomes. The equal operator weights define the challenge distribution. The simulation's native birth process uses its own mutation probabilities.
 
 The [B01b calibration](B01b-001-closeout.md) reports the per-attempt retained-gain fraction within sampled viable parents with headroom, along with catalogue coverage and the counts excluded from that conditional fraction.
+
+## E04 endpoint assays
+
+```sh
+build/release/ebl b01-endpoint --checkpoint runs/parent.state \
+  --entities 16 --draws 64 --seed 58056003 > runs/endpoint.json
+python3 -B scripts/b01_endpoint_report.py --checkpoint runs/parent.state \
+  --report runs/endpoint.json --entities 16 --draws 64 --seed 58056003
+```
+
+The endpoint probe samples living entities without replacement. It uses three independent derived streams for selection, the common challenge and native mutation. The arena and sentinel contract remain `b01-v1`.
+
+The common challenge draws `k=1,2,4` successive edit attempts independently for each starting genome. Each step picks substitution, single-word insertion or deletion with equal probability and uses a uniform location. Relative jumps retain their encoded operands. A structurally invalid step invalidates the draw. Attempts remain in the denominator even if they cancel or exceed a length bound. The common challenge uses the saved genome cap and applies the same operator distribution to every branch.
+
+Each native draw applies the same point, insertion and deletion gates and insertion policy as a birth in the saved world to a full copy of the sampled genome. It then tests that output in the mutation-disabled arena. This probes the mutation operator conditional on a complete copied genome. The parent supplies no ecological mating, incomplete copy buffer, occupancy constraints or division affordability to the probe. A block insertion counts as one attempted edit. An unchanged draw remains observable, and zero-edit draws remain in the overall native denominator.
+
+The independent reporter replays seeded edit draws, checks arena observations and reports raw counts and `J` for each common depth and native bin. Native draws are unconditional. Bins for 1, 2 and 4 edits carry their observed denominators. Empty bins have undefined `J`. Pooled endpoint counts describe the observed samples. Campaign effect estimates use ancestral worlds as units.

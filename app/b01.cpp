@@ -95,6 +95,25 @@ void describe_edit(const ebl::b01::SampledEdit& edit) {
     std::cout << '}';
 }
 
+void describe_draws(const std::vector<ebl::b01::EndpointDraw>& draws) {
+    std::cout << '[';
+    for (std::size_t i = 0; i < draws.size(); ++i) {
+        if (i != 0) {
+            std::cout << ',';
+        }
+        const auto& draw = draws[i];
+        std::cout << "{\"edits\":" << draw.edits << ",\"final_length\":" << draw.final_length
+                  << ",\"changed\":" << draw.changed << ",\"phenotype\":";
+        if (draw.phenotype) {
+            describe(*draw.phenotype);
+        } else {
+            std::cout << "null";
+        }
+        std::cout << '}';
+    }
+    std::cout << ']';
+}
+
 } // namespace
 
 void print_b01(const ebl::Genome& genome, std::uint64_t source_tick, ebl::EntityId entity) {
@@ -158,4 +177,46 @@ void print_population_b01(const ebl::World& world, std::uint32_t count,
         std::cout << '}';
     }
     std::cout << "]}\n";
+}
+
+void print_b01_endpoint(const ebl::World& world, std::uint32_t count,
+                        std::uint32_t draws, std::uint64_t seed) {
+    auto selection = ebl::Rng::derived(seed, ebl::Stream::probe_sample);
+    auto common = ebl::Rng::derived(seed, ebl::Stream::endpoint_common);
+    auto native = ebl::Rng::derived(seed, ebl::Stream::endpoint_native);
+    const auto ids = ebl::b01::sample_entities(world, count, selection);
+    const auto& config = world.config();
+    std::cout << std::boolalpha << "{\"schema\":1,\"catalogue\":\"b01-v1\","
+                 "\"common_kernel\":\"uniform-unit-edit-v1\",\"native_kernel\":\"birth-mutation-v1\","
+                 "\"source_tick\":" << world.tick() << ",\"live_entities\":" << world.entities().size()
+              << ",\"seed\":" << seed << ",\"requested_entities\":" << count << ",\"draws\":" << draws
+              << ",\"arena_horizon\":" << ebl::b01::arena_horizon << ",\"max_genome\":" << config.max_genome
+              << ",\"insertion_policy\":" << static_cast<unsigned>(world.insertion_policy())
+              << ",\"mutation_ppm\":[" << config.point_ppm << ',' << config.insert_ppm << ','
+              << config.delete_ppm << "],\"samples\":[";
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        if (i != 0) {
+            std::cout << ',';
+        }
+        const auto& genome = world.entities().at(ids[i]).genome;
+        const auto report = ebl::b01::assess_endpoint(genome, config, world.insertion_policy(), draws, common, native);
+        std::cout << "{\"entity\":" << ids[i];
+        describe_parent(genome, report.parent);
+        std::cout << ",\"common\":[";
+        for (std::size_t bin = 0; bin < report.common.size(); ++bin) {
+            if (bin != 0) {
+                std::cout << ',';
+            }
+            std::cout << "{\"k\":" << ebl::b01::endpoint_depths[bin] << ",\"draws\":";
+            describe_draws(report.common[bin]);
+            std::cout << '}';
+        }
+        std::cout << "],\"native\":";
+        describe_draws(report.native);
+        std::cout << '}';
+    }
+    std::cout << "]}\n";
+    if (!std::cout) {
+        throw std::runtime_error("cannot write B01 endpoint report");
+    }
 }

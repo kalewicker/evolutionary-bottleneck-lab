@@ -45,5 +45,7 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_e03_eligibility.py")
         add_test(NAME b01_treatments COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_b01_treatments.py" --binary $<TARGET_FILE:ebl>)
+        add_test(NAME b01_endpoint_handoff COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_b01_endpoints.py" --binary $<TARGET_FILE:ebl>)
     endif()
 endif()

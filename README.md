@@ -60,3 +60,5 @@ The [registered E03 baseline panel](docs/E03-B01-001-closeout.md) qualified eigh
 The [fresh half-rate panel](docs/E03-B01-002-closeout.md) qualified 12 of 24 worlds and nominated eight checkpoints in registered seed order for E04.
 
 The [B01 insertion arms](docs/b01-treatments.md) support treatment assignment at a pinned fork. The readiness fixture verified matched birth attempts and replayed all eight nominated ancestors under the unchanged arm through their archived final segment.
+
+The [E04 readiness report](docs/B01d-001-closeout.md) verifies the archived-worker handoff and the common and native endpoint probes.

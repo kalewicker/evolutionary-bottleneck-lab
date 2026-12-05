@@ -30,3 +30,16 @@ python3 scripts/run_segments.py resume --binary build/release/ebl \
 `--ticks` is the destination's absolute terminal tick. Select a published commit and use a fresh destination outside the ancestral run directory. The fork pins the ancestral registration, commit and checkpoint by SHA-256 and records the run location relative to its own directory. It inherits the world and worker binary. Its first commit links to the ancestral commit and stores only new metrics and events after the fork tick.
 
 Verification follows the pinned prefix, including older ancestors for a nested fork. Later segments on an ancestor are outside that verification. Resume fails when a required ancestor is missing or damaged. Preserve the relative layout of the run directories when relocating them. Before its first commit, a registered branch reports the inherited terminal metrics and zero local commits.
+
+## Archived worker handoff
+
+A fork with a different worker digest requires `--verify-worker-transition`. Before creating its destination, the runner replays the ordinary segment ending at the selected commit from the immediately preceding archived checkpoint. The new worker must reproduce all three SHA-256 digests for checkpoint, event and metric bytes. The branch registration pins the source and destination binary digests, the two commit digests and all three payload digests. Branch verification reconciles that receipt with the archived chain. Resume continues to require the destination worker digest.
+
+Use `verify-worker` for the same compatibility replay and receipt without creating a branch:
+
+```sh
+python3 scripts/run_segments.py verify-worker --binary build/release/ebl \
+  --ancestor runs/replication-segmented --at-tick 128
+```
+
+The witness applies to the selected archived segment. It is a finite compatibility check for the handoff.

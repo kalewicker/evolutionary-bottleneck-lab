@@ -168,26 +168,29 @@ void World::assign_insertion_policy(InsertionPolicy policy) {
     insertion_policy_ = policy;
 }
 
-std::optional<BlockInsertion> World::mutate(Genome& genome) {
-    std::optional<BlockInsertion> block;
+MutationResult mutate_offspring(Genome& genome, const WorldConfig& config, InsertionPolicy policy, Rng& rng) {
+    MutationResult result;
+    auto& block = result.block;
     for (auto& instruction : genome) {
-        if (roll(mutation_, config_.point_ppm)) {
-            instruction = random_instruction(mutation_);
+        if (roll(rng, config.point_ppm)) {
+            ++result.attempts;
+            instruction = random_instruction(rng);
         }
     }
-    if (roll(mutation_, config_.insert_ppm)) {
+    if (roll(rng, config.insert_ppm)) {
+        ++result.attempts;
         const auto before = static_cast<std::uint32_t>(genome.size());
-        if (insertion_policy_ == InsertionPolicy::ordinary) {
-            const auto pos = mutation_.bounded(before + 1);
-            genome.insert(genome.begin() + pos, random_instruction(mutation_));
+        if (policy == InsertionPolicy::ordinary) {
+            const auto pos = rng.bounded(before + 1);
+            genome.insert(genome.begin() + pos, random_instruction(rng));
         } else {
-            const auto length = 2 + mutation_.bounded(std::min(8U, before) - 1);
-            const auto gap = mutation_.bounded(before + 1);
-            const auto source = mutation_.bounded(before - length + 1);
+            const auto length = 2 + rng.bounded(std::min(8U, before) - 1);
+            const auto gap = rng.bounded(before + 1);
+            const auto source = rng.bounded(before - length + 1);
             // Both treatments consume the same main-stream draws for a matched attempt.
-            Rng words(mutation_.next(), 1);
+            Rng words(rng.next(), 1);
             Genome payload;
-            if (insertion_policy_ == InsertionPolicy::duplication) {
+            if (policy == InsertionPolicy::duplication) {
                 payload.assign(genome.begin() + source, genome.begin() + source + length);
             } else {
                 for (std::uint32_t i = 0; i < length; ++i) {
@@ -198,14 +201,15 @@ std::optional<BlockInsertion> World::mutate(Genome& genome) {
             block = BlockInsertion{before, length, gap, source, length};
         }
     }
-    if (roll(mutation_, config_.delete_ppm)) {
-        const auto pos = mutation_.bounded(static_cast<std::uint32_t>(genome.size()));
+    if (roll(rng, config.delete_ppm)) {
+        ++result.attempts;
+        const auto pos = rng.bounded(static_cast<std::uint32_t>(genome.size()));
         if (block && pos >= block->gap && pos - block->gap < block->length) {
             --block->retained;
         }
         genome.erase(genome.begin() + pos);
     }
-    return block;
+    return result;
 }
 
 bool World::divide(EntityId id, Organism& parent, std::vector<LifecycleEvent>* events) {
@@ -228,7 +232,7 @@ bool World::divide(EntityId id, Organism& parent, std::vector<LifecycleEvent>* e
     }
 
     auto genome = parent.offspring;
-    const auto block = mutate(genome);
+    const auto block = mutate_offspring(genome, config_, insertion_policy_, mutation_).block;
     const auto record = [&](DivisionOutcome outcome, std::uint32_t paid) {
         if (block && events) {
             events->push_back({EventKind::block_insertion, 0, id, parent.founder, target,
