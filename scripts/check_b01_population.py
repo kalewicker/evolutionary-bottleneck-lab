@@ -45,7 +45,9 @@ class Pcg:
 
 def checkpoint_genomes(path):
     data = path.read_bytes()
-    require(data[:16] == b"EBLSTATE\1\0\0\0\1\0\0\0", "unexpected checkpoint format")
+    signature, version, vm = struct.unpack_from("<8sII", data)
+    require(signature == b"EBLSTATE" and version in (1, 2) and vm == 1,
+            "unexpected checkpoint format")
     width, height = struct.unpack_from("<II", data, 16)
     tick, = struct.unpack_from("<Q", data, 80)
     offset = 216 + 16 * width * height
@@ -61,6 +63,9 @@ def checkpoint_genomes(path):
             if field == "genome":
                 genomes[entity] = [list(data[i:i + 4]) for i in range(offset, offset + 4 * length, 4)]
             offset += 4 * length
+    if version == 2:
+        require(struct.unpack_from("<I", data, offset)[0] in (1, 2), "invalid checkpoint treatment")
+        offset += 4
     require(offset == len(data) - 4 and len(genomes) == count, "checkpoint inventory mismatch")
     return tick, genomes
 

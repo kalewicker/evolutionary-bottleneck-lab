@@ -104,10 +104,25 @@ void write_events(std::ostream& output, const std::vector<ebl::LifecycleEvent>& 
                   std::uint64_t tick) {
     for (std::size_t i = 0; i < events.size(); ++i) {
         const auto& event = events[i];
+        const char* type = event.kind == ebl::EventKind::birth ? "birth" :
+                           event.kind == ebl::EventKind::death ? "death" : "block_insertion";
         output << "{\"schema\":1,\"tick\":" << tick << ",\"sequence\":" << i
-               << ",\"type\":\"" << (event.kind == ebl::EventKind::birth ? "birth" : "death")
+               << ",\"type\":\"" << type
                << "\",\"entity\":" << event.entity << ",\"parent\":" << event.parent
-               << ",\"founder\":" << event.founder << ",\"cell\":" << event.cell << "}\n";
+               << ",\"founder\":" << event.founder << ",\"cell\":" << event.cell;
+        if (event.insertion) {
+            const auto& edit = *event.insertion;
+            const auto outcome = edit.outcome == ebl::DivisionOutcome::born ? "born" :
+                                 edit.outcome == ebl::DivisionOutcome::invalid_length ? "invalid_length" :
+                                 "unaffordable";
+            output << ",\"policy\":\""
+                   << (edit.policy == ebl::InsertionPolicy::duplication ? "duplication" : "random-block")
+                   << "\",\"outcome\":\"" << outcome << "\",\"before\":" << edit.block.before
+                   << ",\"length\":" << edit.block.length << ",\"gap\":" << edit.block.gap
+                   << ",\"source\":" << edit.block.source << ",\"retained\":" << edit.block.retained
+                   << ",\"final_length\":" << edit.final_length << ",\"paid\":" << edit.paid;
+        }
+        output << "}\n";
     }
 }
 
@@ -249,7 +264,17 @@ std::optional<int> replay_command(int argc, char** argv) {
         }
         const auto ticks = parse_ticks(argv[5]);
         auto world = load_checkpoint(argv[3]);
-        advance(world, ticks, argv[7], parse_events(argc, argv, 8));
+        int next = 8;
+        if (argc >= 10 && std::string_view(argv[8]) == "--insertion-policy") {
+            const std::string_view policy(argv[9]);
+            if (policy != "random-block" && policy != "duplication") {
+                throw std::invalid_argument("unknown insertion policy");
+            }
+            world.assign_insertion_policy(policy == "duplication" ? ebl::InsertionPolicy::duplication
+                                                                : ebl::InsertionPolicy::random_block);
+            next += 2;
+        }
+        advance(world, ticks, argv[7], parse_events(argc, argv, next));
     } else if (command == "inspect") {
         if (argc != 4 || std::string_view(argv[2]) != "--checkpoint") {
             throw std::invalid_argument("expected inspect --checkpoint PATH");

@@ -160,20 +160,52 @@ void World::step(std::vector<LifecycleEvent>* events) {
     ++tick_;
 }
 
-void World::mutate(Genome& genome) {
+void World::assign_insertion_policy(InsertionPolicy policy) {
+    if (insertion_policy_ != InsertionPolicy::ordinary ||
+        (policy != InsertionPolicy::random_block && policy != InsertionPolicy::duplication)) {
+        throw std::invalid_argument("insertion treatment must be assigned once to an ordinary world");
+    }
+    insertion_policy_ = policy;
+}
+
+std::optional<BlockInsertion> World::mutate(Genome& genome) {
+    std::optional<BlockInsertion> block;
     for (auto& instruction : genome) {
         if (roll(mutation_, config_.point_ppm)) {
             instruction = random_instruction(mutation_);
         }
     }
     if (roll(mutation_, config_.insert_ppm)) {
-        const auto pos = mutation_.bounded(static_cast<std::uint32_t>(genome.size() + 1));
-        genome.insert(genome.begin() + pos, random_instruction(mutation_));
+        const auto before = static_cast<std::uint32_t>(genome.size());
+        if (insertion_policy_ == InsertionPolicy::ordinary) {
+            const auto pos = mutation_.bounded(before + 1);
+            genome.insert(genome.begin() + pos, random_instruction(mutation_));
+        } else {
+            const auto length = 2 + mutation_.bounded(std::min(8U, before) - 1);
+            const auto gap = mutation_.bounded(before + 1);
+            const auto source = mutation_.bounded(before - length + 1);
+            // Both treatments consume the same main-stream draws for a matched attempt.
+            Rng words(mutation_.next(), 1);
+            Genome payload;
+            if (insertion_policy_ == InsertionPolicy::duplication) {
+                payload.assign(genome.begin() + source, genome.begin() + source + length);
+            } else {
+                for (std::uint32_t i = 0; i < length; ++i) {
+                    payload.push_back(random_instruction(words));
+                }
+            }
+            genome.insert(genome.begin() + gap, payload.begin(), payload.end());
+            block = BlockInsertion{before, length, gap, source, length};
+        }
     }
     if (roll(mutation_, config_.delete_ppm)) {
         const auto pos = mutation_.bounded(static_cast<std::uint32_t>(genome.size()));
+        if (block && pos >= block->gap && pos - block->gap < block->length) {
+            --block->retained;
+        }
         genome.erase(genome.begin() + pos);
     }
+    return block;
 }
 
 bool World::divide(EntityId id, Organism& parent, std::vector<LifecycleEvent>* events) {
@@ -196,17 +228,27 @@ bool World::divide(EntityId id, Organism& parent, std::vector<LifecycleEvent>* e
     }
 
     auto genome = parent.offspring;
-    mutate(genome);
+    const auto block = mutate(genome);
+    const auto record = [&](DivisionOutcome outcome, std::uint32_t paid) {
+        if (block && events) {
+            events->push_back({EventKind::block_insertion, 0, id, parent.founder, target,
+                               InsertionEvent{*block, static_cast<std::uint32_t>(genome.size()),
+                                              paid, insertion_policy_, outcome}});
+        }
+    };
     if (genome.size() < 4 || genome.size() > config_.max_genome) {
         checked_add(counters_.invalid_edits, 1);
+        record(DivisionOutcome::invalid_length, 0);
         return false;
     }
     const auto cost = division_cost(genome.size());
     if (parent.energy - config_.child_energy < cost) {
         checked_add(counters_.unaffordable_edits, 1);
+        record(DivisionOutcome::unaffordable, 0);
         return false;
     }
 
+    record(DivisionOutcome::born, cost);
     const auto child = add_organism(target, config_.child_energy, id, parent.founder,
                                     std::move(genome), tick_ + 1);
     pay(parent, cost);

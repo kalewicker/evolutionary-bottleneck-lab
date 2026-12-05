@@ -12,10 +12,12 @@ import json
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess
 import tempfile
 
 FILES = ("checkpoint.state", "events.jsonl", "metrics.csv")
+POLICIES = {1: "random-block", 2: "duplication"}
 METRICS = (
     "tick live births deaths division_attempts activations instructions invalid_edits "
     "unaffordable_edits initial admitted rejected dissipated stored"
@@ -75,14 +77,33 @@ def observation(row):
 
 def event_records(stream):
     fields = {"schema", "tick", "sequence", "type", "entity", "parent", "founder", "cell"}
+    edit_fields = {"policy", "outcome", "before", "length", "gap", "source", "retained", "final_length", "paid"}
     for line in stream:
         record = json.loads(line)
-        require(isinstance(record, dict) and set(record) == fields, "invalid event record")
-        require(all(type(record[name]) is int for name in fields - {"type"}), "invalid event field")
+        kind = record.get("type") if isinstance(record, dict) else None
+        expected = fields | edit_fields if kind == "block_insertion" else fields
+        require(kind in ("birth", "death", "block_insertion") and set(record) == expected,
+                "invalid event record")
+        require(all(type(record[name]) is int for name in expected - {"type", "policy", "outcome"}),
+                "invalid event field")
         yield record
 
 
-def read_segment(folder, start, end, previous):
+def read_insertion(event, policy):
+    before, length, final = (event[key] for key in ("before", "length", "final_length"))
+    outcome = event["outcome"]
+    require(policy != "ordinary" and event["policy"] == policy and
+            event["entity"] == 0 and event["parent"] >= event["founder"] > 0 and
+            4 <= before <= 1024 and 2 <= length <= min(before, 8) and 0 <= event["gap"] <= before and
+            0 <= event["source"] <= before - length and before + length - 1 <= final <= before + length and
+            final - before <= event["retained"] <= length and
+            outcome in ("born", "invalid_length", "unaffordable") and
+            event["paid"] == (8 + (final + 3) // 4 if outcome == "born" else 0),
+            "invalid block insertion observation")
+    return outcome
+
+
+def read_segment(folder, start, end, previous, policy):
     with (folder / "metrics.csv").open(newline="") as metrics, (folder / "events.jsonl").open() as events:
         rows = csv.DictReader(metrics)
         require(rows.fieldnames == METRICS, "invalid metric header")
@@ -97,8 +118,20 @@ def read_segment(folder, start, end, previous):
             counts = Counter()
             sequence = 0
             while current is not None and current["tick"] == tick:
-                require(current["schema"] == 1 and current["sequence"] == sequence and
-                        current["type"] in ("birth", "death"), f"invalid event at tick {tick}")
+                require(current["schema"] == 1 and current["sequence"] == sequence and current["cell"] >= 0,
+                        f"invalid event at tick {tick}")
+                if current["type"] == "block_insertion":
+                    edit = current
+                    outcome = read_insertion(edit, policy)
+                    counts[outcome] += 1
+                    sequence += 1
+                    current = next(records, None)
+                    if outcome != "born":
+                        continue
+                    require(current is not None and current["schema"] == 1 and current["tick"] == tick and
+                            current["sequence"] == sequence and current["type"] == "birth" and
+                            all(current[key] == edit[key] for key in ("parent", "founder", "cell")),
+                            f"accepted insertion lacks its birth at tick {tick}")
                 require(current["entity"] > current["parent"] >= 0 and
                         0 < current["founder"] <= current["entity"] and current["cell"] >= 0,
                         f"invalid event entity at tick {tick}")
@@ -109,6 +142,9 @@ def read_segment(folder, start, end, previous):
                 field = event_type + "s"
                 require(values[field] - last[field] == counts[event_type],
                         f"{field} disagree with events at tick {tick}")
+            for outcome, metric in (("invalid_length", "invalid_edits"), ("unaffordable", "unaffordable_edits")):
+                require(counts[outcome] <= values[metric] - last[metric],
+                        f"{metric} disagree with insertion events at tick {tick}")
             require(values["live"] == last["live"] + counts["birth"] - counts["death"],
                     f"population balance failed at tick {tick}")
             last = values
@@ -138,7 +174,22 @@ def registration_at(root):
     require(registration["schema"] == 1 and 0 <= start < registration["ticks"] <= 100_000 and
             1 <= registration["segment_ticks"] <= registration["ticks"] - start,
             "invalid run registration")
+    require(registration.get("insertion_policy", "ordinary") in ("ordinary", *POLICIES.values()),
+            "invalid registered insertion policy")
     return registration, sha256(path)
+
+
+def checkpoint_policy(path):
+    with path.open("rb") as stream:
+        magic, version, vm = struct.unpack("<8sII", stream.read(16))
+        require(magic == b"EBLSTATE" and version in (1, 2) and vm == 1,
+                "unexpected checkpoint format")
+        if version == 1:
+            return "ordinary"
+        stream.seek(-8, os.SEEK_END)
+        value, = struct.unpack("<I", stream.read(4))
+        require(value in POLICIES, "invalid treatment checkpoint policy")
+        return POLICIES[value]
 
 
 def verified_ancestor(root, registration, lineage):
@@ -192,7 +243,9 @@ def verified_chain(root, registration, run_hash, *, through=None, lineage=frozen
             base = terminal
         else:
             base = previous["terminal_metrics"]
-        require(read_segment(folder, start, end, base) == terminal,
+        policy = registration.get("insertion_policy", "ordinary")
+        require(checkpoint_policy(folder / FILES[0]) == policy and
+                read_segment(folder, start, end, base, policy) == terminal,
                 "checkpoint observation disagrees with segment end")
         previous = commit
         parent_hash = sha256(path)
@@ -207,6 +260,7 @@ def verified_chain(root, registration, run_hash, *, through=None, lineage=frozen
 
 def commit_segment(root, binary, registration, run_hash, previous, stage):
     start, end = boundary(registration, previous.manifest if previous is not None else None)
+    policy = registration.get("insertion_policy", "ordinary")
     folder = Path(tempfile.mkdtemp(prefix="attempt-", dir=root / "segments"))
     stage("attempt_reserved", end)
     if previous is None:
@@ -216,6 +270,8 @@ def commit_segment(root, binary, registration, run_hash, previous, stage):
     else:
         args = ["resume", "--checkpoint", previous.checkpoint, "--ticks", str(end - start),
                 "--out", folder / FILES[0]]
+        if checkpoint_policy(previous.checkpoint) != policy:
+            args += ["--insertion-policy", policy]
     args += ["--events", folder / FILES[1]]
     with (folder / FILES[2]).open("xb") as metrics, (folder / "worker.stderr").open("xb") as errors:
         subprocess.run([binary, *args], check=True, stdout=metrics, stderr=errors)
@@ -223,7 +279,8 @@ def commit_segment(root, binary, registration, run_hash, previous, stage):
 
     terminal = inspect(binary, folder / FILES[0])
     base = previous.manifest["terminal_metrics"] if previous is not None else terminal
-    require(terminal["tick"] == end and read_segment(folder, start, end, base) == terminal,
+    require(terminal["tick"] == end and checkpoint_policy(folder / FILES[0]) == policy and
+            read_segment(folder, start, end, base, policy) == terminal,
             "worker outputs disagree with scheduled segment")
     hashes = {}
     for name, step in zip(FILES, ("checkpoint_verified", "events_verified", "metrics_verified")):
@@ -283,7 +340,7 @@ def start(root, binary, config, ticks, segment_ticks, stage=ignore_stage):
     return start_registered(root, binary, registration, stage)
 
 
-def fork(root, binary, ancestor, at_tick, ticks, segment_ticks, stage=ignore_stage):
+def fork(root, binary, ancestor, at_tick, ticks, segment_ticks, stage=ignore_stage, *, insertion_policy=None):
     require(0 <= at_tick < ticks <= 100_000 and 1 <= segment_ticks <= ticks - at_tick,
             "require a positive branch interval within the target horizon")
     root, ancestor = root.resolve(), ancestor.resolve()
@@ -295,6 +352,10 @@ def fork(root, binary, ancestor, at_tick, ticks, segment_ticks, stage=ignore_sta
             "worker binary differs from ancestral registration")
     chain, _ = verified_chain(ancestor, source_registration, run_hash, through=at_tick)
     anchor = chain[-1]
+    source_policy = checkpoint_policy(anchor.checkpoint)
+    if insertion_policy is not None:
+        require(source_policy == "ordinary" and insertion_policy in POLICIES.values(),
+                "insertion treatment requires an ordinary ancestor")
     registration = {
         "schema": 1, "ticks": ticks, "segment_ticks": segment_ticks, "binary_sha256": worker_hash,
         "ancestor": {
@@ -302,6 +363,9 @@ def fork(root, binary, ancestor, at_tick, ticks, segment_ticks, stage=ignore_sta
             "commit_sha256": anchor.digest, "checkpoint_sha256": anchor.manifest["sha256"][FILES[0]],
         },
     }
+    policy = insertion_policy or source_policy
+    if policy != "ordinary":
+        registration["insertion_policy"] = policy
     return start_registered(root, binary, registration, stage)
 
 
@@ -337,6 +401,7 @@ def main():
     branch = actions.add_parser("fork")
     branch.add_argument("--ancestor", type=Path, required=True)
     branch.add_argument("--at-tick", type=int, required=True)
+    branch.add_argument("--insertion-policy", choices=list(POLICIES.values()))
     for action in (fresh, branch):
         action.add_argument("--ticks", type=int, required=True)
         action.add_argument("--segment-ticks", type=int, required=True)
@@ -353,12 +418,12 @@ def main():
             result = start(root, args.binary.resolve(), args.config, args.ticks, args.segment_ticks)
         elif args.command == "fork":
             result = fork(root, args.binary.resolve(), args.ancestor, args.at_tick,
-                          args.ticks, args.segment_ticks)
+                          args.ticks, args.segment_ticks, insertion_policy=args.insertion_policy)
         elif args.command == "resume":
             result = resume(root, args.binary.resolve())
         else:
             result = verify(root)
-    except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as error:
+    except (ValueError, OSError, KeyError, TypeError, struct.error, subprocess.SubprocessError) as error:
         parser.exit(2, f"run_segments: {error}\n")
     print(json.dumps(result, sort_keys=True))
     return 0

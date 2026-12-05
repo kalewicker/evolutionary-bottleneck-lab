@@ -58,3 +58,5 @@ The [population calibration](docs/B01b-001-closeout.md) verified the broader one
 The [registered E03 baseline panel](docs/E03-B01-001-closeout.md) qualified eight individual ancestors across three settings. No setting produced the eight required for a single-setting E04 cohort.
 
 The [fresh half-rate panel](docs/E03-B01-002-closeout.md) qualified 12 of 24 worlds and nominated eight checkpoints in registered seed order for E04.
+
+The [B01 insertion arms](docs/b01-treatments.md) support treatment assignment at a pinned fork. The readiness fixture verified matched birth attempts and replayed all eight nominated ancestors under the unchanged arm through their archived final segment.

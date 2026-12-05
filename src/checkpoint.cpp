@@ -9,7 +9,8 @@ namespace ebl {
 namespace {
 
 constexpr std::array<std::uint8_t, 8> magic{'E', 'B', 'L', 'S', 'T', 'A', 'T', 'E'};
-constexpr std::uint32_t format_version = 1;
+constexpr std::uint32_t ordinary_format = 1;
+constexpr std::uint32_t treatment_format = 2;
 constexpr std::uint32_t vm_version = 1;
 
 [[noreturn]] void invalid(const char* reason) {
@@ -118,7 +119,8 @@ std::vector<std::uint8_t> World::checkpoint() const {
     const auto instruction = [&](const Instr& instr) {
         put(static_cast<std::uint8_t>(instr.op), instr.a, instr.b, instr.c);
     };
-    put(format_version, vm_version);
+    const bool treated = insertion_policy_ != InsertionPolicy::ordinary;
+    put(treated ? treatment_format : ordinary_format, vm_version);
     config_fields(config_, put);
     put(tick_, next_id_);
     for (const auto rng : {scheduler_.snapshot(), mutation_.snapshot()}) {
@@ -137,6 +139,9 @@ std::vector<std::uint8_t> World::checkpoint() const {
         sequence(organism.genome, instruction);
         sequence(organism.offspring, instruction);
     }
+    if (treated) {
+        put(static_cast<std::uint32_t>(insertion_policy_));
+    }
     put(checksum(bytes));
     return bytes;
 }
@@ -154,7 +159,9 @@ World World::restore(std::span<const std::uint8_t> bytes) {
     }
 
     Reader reader(body.subspan(magic.size()));
-    if (reader.read<std::uint32_t>() != format_version || reader.read<std::uint32_t>() != vm_version) {
+    const auto format = reader.read<std::uint32_t>();
+    if ((format != ordinary_format && format != treatment_format) ||
+        reader.read<std::uint32_t>() != vm_version) {
         invalid("unsupported checkpoint or VM version");
     }
     const auto get = [&](auto&... values) {
@@ -224,6 +231,14 @@ World World::restore(std::span<const std::uint8_t> bytes) {
         }
         previous = id;
         world.entities_.emplace_hint(world.entities_.end(), id, std::move(organism));
+    }
+    if (format == treatment_format) {
+        const auto policy = reader.read<std::uint32_t>();
+        if (policy != static_cast<std::uint32_t>(InsertionPolicy::random_block) &&
+            policy != static_cast<std::uint32_t>(InsertionPolicy::duplication)) {
+            invalid("invalid insertion policy in treatment checkpoint");
+        }
+        world.assign_insertion_policy(static_cast<InsertionPolicy>(policy));
     }
     if (!reader.empty() || !world.balanced()) {
         invalid("checkpoint has trailing bytes or an invalid energy ledger");

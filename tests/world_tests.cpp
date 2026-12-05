@@ -108,6 +108,104 @@ void control_flow_contract() {
             "empty RET failed to advance and report failure");
 }
 
+void matched_insertions_contract() {
+    using ebl::DivisionOutcome;
+    using ebl::InsertionPolicy;
+    using ebl::Op;
+    ebl::Genome program;
+    for (std::uint8_t index = 0; index < 8; ++index) {
+        program.push_back({Op::li, 0, 0, index});
+        program.push_back({Op::copy});
+    }
+    program.push_back({Op::divide});
+    const ebl::Genome buffer(program.begin(), program.begin() + 8);
+    ebl::WorldConfig config;
+    config.width = config.height = 4;
+    config.founders = 1;
+    config.founder_energy = 60;
+    config.child_energy = 2;
+    config.quantum = 17;
+    config.insert_ppm = 1'000'000;
+    bool differing_payloads = false;
+    std::array<bool, 9> observed_lengths{};
+    for (std::uint64_t seed = 0; seed < 64; ++seed) {
+        ebl::World ancestor(config, seed, program);
+        const auto pinned = ancestor.checkpoint();
+        auto sham = ebl::World::restore(pinned);
+        auto duplication = ebl::World::restore(pinned);
+        sham.assign_insertion_policy(InsertionPolicy::random_block);
+        duplication.assign_insertion_policy(InsertionPolicy::duplication);
+        std::vector<ebl::LifecycleEvent> left, right;
+        sham.step(&left);
+        duplication.step(&right);
+        require(left.size() == 2 && right.size() == 2 && left[0].insertion && right[0].insertion &&
+                left[1].kind == ebl::EventKind::birth && right[1].kind == ebl::EventKind::birth,
+                "matched fixture did not emit an insertion and birth in both arms");
+        const auto& control = *left[0].insertion;
+        const auto& copied = *right[0].insertion;
+        const auto block = copied.block;
+        require(block.before == 8 && block.length >= 2 && block.length <= 8 &&
+                block.gap <= 8 && block.source + block.length <= 8 &&
+                block.length == control.block.length && block.gap == control.block.gap &&
+                block.source == control.block.source && control.paid == copied.paid &&
+                sham.mutation_state() == duplication.mutation_state(),
+                "matched arms differed in edit opportunity or energy cost");
+        observed_lengths[block.length] = true;
+        auto expected = buffer;
+        expected.insert(expected.begin() + block.gap, buffer.begin() + block.source,
+                        buffer.begin() + block.source + block.length);
+        const auto& sham_genome = sham.entities().at(2).genome;
+        auto sham_backbone = sham_genome;
+        sham_backbone.erase(sham_backbone.begin() + block.gap,
+                            sham_backbone.begin() + block.gap + block.length);
+        require(duplication.entities().at(2).genome == expected && sham_backbone == buffer,
+                "insertion changed instructions outside its payload or copied the wrong block");
+        differing_payloads |= sham_genome != expected;
+        require(sham.balanced() && duplication.balanced() && ancestor.checkpoint() == pinned &&
+                ebl::World::restore(duplication.checkpoint()).insertion_policy() == InsertionPolicy::duplication,
+                "accounting, ancestral state or checkpoint treatment changed");
+
+        ancestor.step();
+        require(ancestor.entities().at(2).genome.size() == 9, "ordinary insertion changed length");
+    }
+    require(differing_payloads, "sham payloads never differed from duplicated blocks");
+    for (std::size_t length = 2; length <= 8; ++length) {
+        require(observed_lengths[length], "fixture failed to exercise one block length");
+    }
+
+    config.founder_energy = 38; // Exactly enough for the unedited length eight.
+    for (const auto policy : {InsertionPolicy::random_block, InsertionPolicy::duplication}) {
+        ebl::World world(config, 1, program);
+        world.assign_insertion_policy(policy);
+        std::vector<ebl::LifecycleEvent> events;
+        world.step(&events);
+        require(events.size() == 1 && events[0].insertion &&
+                events[0].insertion->outcome == DivisionOutcome::unaffordable &&
+                events[0].insertion->paid == 0 && world.entities().at(1).offspring == buffer &&
+                world.counters().unaffordable_edits == 1 && world.balanced(),
+                "failed insertion changed parent buffer or charged a birth");
+    }
+
+    const auto replicator = ebl::replication_founder();
+    config.max_genome = static_cast<std::uint32_t>(replicator.size());
+    config.founder_energy = 128;
+    config.quantum = 4;
+    for (const auto policy : {InsertionPolicy::random_block, InsertionPolicy::duplication}) {
+        ebl::World capped(config, 1, replicator);
+        capped.assign_insertion_policy(policy);
+        std::vector<ebl::LifecycleEvent> events;
+        for (int i = 0; i < 64 && events.empty(); ++i) {
+            capped.step(&events);
+        }
+        require(events.size() == 1 && events[0].insertion &&
+                events[0].insertion->outcome == DivisionOutcome::invalid_length &&
+                events[0].insertion->paid == 0 &&
+                capped.entities().at(1).offspring == replicator &&
+                capped.counters().births == 0 && capped.counters().invalid_edits == 1 && capped.balanced(),
+                "treated insertion bypassed the genome cap");
+    }
+}
+
 void check_invariants(const ebl::World& world, const ebl::WorldConfig& c) {
     require(world.balanced(), "exact energy accounting failed");
     std::size_t occupied = 0;
@@ -265,6 +363,7 @@ int main() {
     try {
         rng_contract();
         division_contract();
+        matched_insertions_contract();
         control_flow_contract();
         checkpoint_contract();
         replication_contract();

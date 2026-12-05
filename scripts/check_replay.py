@@ -64,7 +64,7 @@ def negative_controls(binary, root, checkpoint, data):
     cases = {
         "truncated": data[:-1],
         "corrupt": data[:100] + bytes([data[100] ^ 1]) + data[101:],
-        "format-version": replace_u32(8, 2),
+        "format-version": replace_u32(8, 3),
         "vm-version": replace_u32(12, 2),
         "invalid-config": replace_u32(16, 0),
         "trailing-byte": extra + struct.pack("<I", zlib.crc32(extra)),

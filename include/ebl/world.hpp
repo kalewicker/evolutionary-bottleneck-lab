@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -59,12 +60,27 @@ struct Counters {
     bool operator==(const Counters&) const = default;
 };
 
-enum class EventKind { birth, death };
+enum class InsertionPolicy : std::uint8_t { ordinary, random_block, duplication };
+enum class DivisionOutcome { born, invalid_length, unaffordable };
+
+struct BlockInsertion {
+    std::uint32_t before{}, length{}, gap{}, source{}, retained{};
+};
+
+struct InsertionEvent {
+    BlockInsertion block;
+    std::uint32_t final_length{}, paid{};
+    InsertionPolicy policy{};
+    DivisionOutcome outcome{};
+};
+
+enum class EventKind { birth, death, block_insertion };
 
 struct LifecycleEvent {
     EventKind kind;
     EntityId entity, parent, founder;
     std::uint32_t cell;
+    std::optional<InsertionEvent> insertion{};
 };
 
 class World {
@@ -73,6 +89,8 @@ public:
     void step(std::vector<LifecycleEvent>* events = nullptr);
     std::vector<std::uint8_t> checkpoint() const;
     static World restore(std::span<const std::uint8_t> bytes);
+    InsertionPolicy insertion_policy() const { return insertion_policy_; }
+    void assign_insertion_policy(InsertionPolicy policy);
 
     std::uint64_t tick() const { return tick_; }
     const auto& entities() const { return entities_; }
@@ -92,7 +110,7 @@ private:
     void die(EntityId id, std::vector<LifecycleEvent>* events);
     void execute(EntityId id, Organism& organism, std::vector<LifecycleEvent>* events);
     bool divide(EntityId id, Organism& parent, std::vector<LifecycleEvent>* events);
-    void mutate(Genome& genome);
+    std::optional<BlockInsertion> mutate(Genome& genome);
 
     WorldConfig config_;
     Rng scheduler_, mutation_;
@@ -102,6 +120,7 @@ private:
     std::uint64_t tick_{};
     Ledger ledger_;
     Counters counters_;
+    InsertionPolicy insertion_policy_{InsertionPolicy::ordinary};
 };
 
 } // namespace ebl

@@ -28,3 +28,7 @@ build/release/ebl resume --checkpoint runs/parent.state --ticks 10000 --out runs
 Create the output directory before invoking these commands. A fresh sibling staging directory holds the checkpoint until the file closes successfully. A hard link on the same filesystem makes the complete file visible under the requested name. Existing targets are rejected, including when two writers race. Process termination can leave staging files. Publication of this single file carries no power-loss durability guarantee.
 
 Checkpoint and resume stream cumulative per-tick metrics to stdout. Resume starts its metrics at the following tick and supports zero steps for a round trip. Either command accepts an optional `--events PATH` to write the ordered birth and death stream. Direct CLI outputs are published separately. The [segment runner](segment-commits.md) uses these commands to commit all three payloads together.
+
+## Treatment extension
+
+Treated worlds use checkpoint format 2 with VM version 1. Fields through the organism records retain their format-1 layout. A u32 insertion policy follows the last organism record and precedes the CRC-32. Its value is 1 for random block insertion or 2 for duplication. The checksum includes that field. Ordinary worlds retain the original format-1 bytes.
