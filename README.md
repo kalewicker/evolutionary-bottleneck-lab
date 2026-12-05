@@ -68,3 +68,5 @@ The [E04 matched insertion pilot](docs/E04-B01-001-closeout.md) completed all 24
 ## B05 processing
 
 The [processing fixture](docs/B05a-001-closeout.md) verified paid two-stage resource conversion against masked founders and two direct-food controls. See the [recipe and accounting contract](docs/b05-processing.md).
+
+The [B05 loss calibration](docs/B05b-001-closeout.md) verified the mixed-food transition and its direct-food sham. All dense direct-food worlds saturated before the endpoint.

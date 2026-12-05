@@ -13,4 +13,18 @@ The VM counts each material quantum as one unit of potential energy until conver
 
 Founder program 3 inserts two PROCESS instructions before each uptake attempt. Founder program 4 replaces those words with NOP, preserving instruction count and relative branch offsets. It provides a matched ablation in the [B05a competition](B05a-001-closeout.md). Mutation-enabled processing worlds include PROCESS in the instruction sampler. The authored fixtures use mutation off.
 
-Checkpoint format 3 persists the materials, counters, recipe feature and raw influx. The production CLI can save and resume processing worlds. Genome maintenance cost, the prospective mixed-food schedule, and population-level simplification eligibility still need separate calibration.
+Checkpoint format 3 persists the materials, counters, recipe feature and raw influx. The production CLI can save and resume processing worlds. Checkpoint format 4 adds the optional genome charge and prospective supply schedule.
+
+## Loss calibration and transition
+
+A positive `genome_maintenance_stride` charges one energy unit per begun block of that many genome instructions at activation. It is added to the existing basal cost. Zero preserves ordinary maintenance.
+
+```sh
+build/release/ebl b05-probe --checkpoint runs/parent.state --entities 32 --seed 64000256
+build/release/ebl resume --checkpoint runs/parent.state --ticks 512 \
+  --food-schedule mixed --out runs/mixed.state
+```
+
+The probe measures processing capacity in raw-only arenas and faithful reproduction in separate direct-food arenas. Both tests use the saved maintenance stride. Retention is conditional on passing the direct-food assay. The schedule flag assigns a single transition to a processing-enabled checkpoint with a fixed offer of 16 R0 and 0 R1. The mixed schedule offers (12, 4) for 256 steps and then (8, 8). The yield sham offers (14, 0) and then (12, 0). These are offered quantities per source per tick. Actual admission depends on saturation.
+
+[B05b](B05b-001-closeout.md) verified the schedule and left all direct-food calibration settings ineligible. The E06 campaign runner still needs to record schedule assignment in the branch registration.

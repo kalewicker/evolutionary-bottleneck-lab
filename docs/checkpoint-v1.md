@@ -36,3 +36,7 @@ Treated worlds use checkpoint format 2 with VM version 1. Fields through the org
 ## Processing extension
 
 Format 3 retains the magic, VM version 1 and existing world configuration fields. Immediately after the 16 base configuration fields it adds the u32 R1 offer per source per tick. Processing is enabled by the format. Seven u64 counters follow the ordinary counters, in order: admitted R0, rejected R0, admitted R1, rejected R1, stage-one batches, stage-two batches, and absorbed R0. Each cell record appends u32 R1 and u32 R2 stocks after signal. Organism records retain their original layout. The final pre-CRC u32 is the insertion policy, including 0 for ordinary mutation.
+
+## Processing calibration extension
+
+Format 4 retains the format-3 layout through all organism records. It inserts the u32 genome maintenance stride, u32 food schedule code, and u64 completed tick of food schedule assignment before the insertion-policy word and CRC. A schedule code of 0 means fixed offers, 1 means mixed food, and 2 means the nominal-yield sham. A fixed schedule has assignment tick zero. Processing worlds with zero genome maintenance stride and fixed offers retain format 3.
