@@ -182,13 +182,13 @@ def registration_at(root):
 def checkpoint_policy(path):
     with path.open("rb") as stream:
         magic, version, vm = struct.unpack("<8sII", stream.read(16))
-        require(magic == b"EBLSTATE" and version in (1, 2, 3) and vm == 1,
+        require(magic == b"EBLSTATE" and version in (1, 2, 3, 4) and vm == 1,
                 "unexpected checkpoint format")
         if version == 1:
             return "ordinary"
         stream.seek(-8, os.SEEK_END)
         value, = struct.unpack("<I", stream.read(4))
-        if version == 3 and value == 0:
+        if version in (3, 4) and value == 0:
             return "ordinary"
         require(value in POLICIES, "invalid treatment checkpoint policy")
         return POLICIES[value]

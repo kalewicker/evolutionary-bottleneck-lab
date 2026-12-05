@@ -26,6 +26,7 @@ struct WorldConfig {
     std::uint32_t delete_ppm = 0;
     std::uint32_t processing_enabled = 0;
     std::uint32_t influx_r1 = 0;
+    std::uint32_t genome_maintenance_stride = 0;
     bool operator==(const WorldConfig&) const = default;
 };
 

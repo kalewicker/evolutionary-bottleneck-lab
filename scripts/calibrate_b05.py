@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Run and audit the B05 loss calibration and fixed transition fixture."""
+
+import argparse
+from fractions import Fraction
+import json
+from pathlib import Path
+import struct
+import subprocess
+import tempfile
+
+from check_b01_population import Pcg
+from run_segments import (FILES, event_records, read_json, registration_at,
+                          require, sha256, staged_json, start, verified_chain)
+
+REGISTRATION = Path(__file__).resolve().parents[1] / "protocols/B05b-001.json"
+ARENA_SEEDS = (62001, 62002)
+ERRORS = (OSError, ValueError, RuntimeError, KeyError, TypeError, struct.error, subprocess.SubprocessError)
+
+
+def decode(path):
+    raw = path.read_bytes()
+    magic, version, vm = struct.unpack_from("<8sII", raw)
+    require((magic, vm) == (b"EBLSTATE", 1) and version in (3, 4), "expected processing checkpoint")
+    width, height = struct.unpack_from("<II", raw, 16)
+    tick, = struct.unpack_from("<Q", raw, 84)
+    material = struct.unpack_from("<7Q", raw, 220)
+    offset = 276 + 24 * width * height
+    count, = struct.unpack_from("<I", raw, offset)
+    offset += 4
+    genomes = {}
+    for _ in range(count):
+        entity, = struct.unpack_from("<Q", raw, offset)
+        offset += 80
+        for field in range(4):
+            length, = struct.unpack_from("<I", raw, offset)
+            if field == 2:
+                genomes[entity] = length
+            offset += 4 + 4 * length
+    maintenance, schedule, activation = (0, 0, 0)
+    if version == 4:
+        maintenance, schedule, activation = struct.unpack_from("<IIQ", raw, offset)
+        offset += 16
+    require(offset + 8 == len(raw) and len(genomes) == count, "processing inventory length differs")
+    offer = (material[0] + material[1], material[2] + material[3])
+    return tick, genomes, maintenance, schedule, activation, offer, material
+
+
+def observe(report, checkpoint, count, seed):
+    tick, genomes, stride, *_ = decode(checkpoint)
+    require((report["schema"], report["assay"], report["tick"], report["population"], report["seed"],
+             report["requested"], report["maintenance_stride"]) ==
+            (1, "b05-pathway-v1", tick, len(genomes), seed, count, stride), "probe inputs disagree")
+    rng = Pcg(seed, 4)
+    ids = sorted(genomes)
+    sampled = min(count, len(ids))
+    for i in range(sampled):
+        j = i + rng.bounded(len(ids) - i)
+        ids[i], ids[j] = ids[j], ids[i]
+    require([row["entity"] for row in report["rows"]] == ids[:sampled], "wrong sampled entities")
+    viable = retained = 0
+    for row in report["rows"]:
+        require(row["genome_length"] == genomes[row["entity"]], "wrong sampled genome length")
+        trials = row["trials"]
+        require(tuple(t["seed"] for t in trials) == ARENA_SEEDS, "wrong arena seeds")
+        for trial in trials:
+            require(0 < trial["raw_ticks"] <= 256 and 0 <= trial["direct_grandchild_tick"] <= 256 and
+                    0 <= trial["raw_derived_uptake"] <= 2 * trial["stage_two_batches"] <=
+                    2 * trial["stage_one_batches"], "raw pathway accounting disagrees")
+        reproduced = all(t["direct_grandchild_tick"] > 0 for t in trials)
+        pathway = all(t["raw_derived_uptake"] > 0 for t in trials)
+        viable += reproduced
+        retained += reproduced and pathway
+    return {"sampled": sampled, "direct_viable": viable, "retained_processing": retained,
+            "population": len(genomes)}
+
+
+def launch(binary, *args):
+    return subprocess.run([binary, *args], capture_output=True, check=True, timeout=60).stdout
+
+
+def transition_fixture(binary, root):
+    root.mkdir()
+    config = root / "world.toml"
+    config.write_text("schema_version = 1\nseed = 61001\nfounder_program = 3\nticks = 128\n"
+                      "[world]\nwidth = 8\nheight = 8\nfounders = 4\nprocessing_enabled = 1\n"
+                      "influx = 16\ngenome_maintenance_stride = 32\n", encoding="utf-8")
+    anchor = root / "anchor.state"
+    launch(binary, "checkpoint", "--config", config, "--out", anchor)
+    initial_offer = decode(anchor)[5]
+    summary = {}
+    modes = (("fixed", 0, ((16, 0), (16, 0))),
+             ("mixed", 1, ((12, 4), (8, 8))),
+             ("yield-sham", 2, ((14, 0), (12, 0))))
+    for name, policy, rates in modes:
+        folder = root / name
+        folder.mkdir()
+        options = [] if not policy else ["--food-schedule", name]
+        mid, end, straight = (folder / f"{part}.state" for part in ("mid", "end", "straight"))
+        first = launch(binary, "resume", "--checkpoint", anchor, "--ticks", "256", "--out", mid,
+                       *options, "--events", folder / "first.events")
+        second = launch(binary, "resume", "--checkpoint", mid, "--ticks", "256", "--out", end,
+                        "--events", folder / "second.events")
+        whole = launch(binary, "resume", "--checkpoint", anchor, "--ticks", "512", "--out", straight,
+                       *options, "--events", folder / "full.events")
+        require(first + second.split(b"\n", 1)[1] == whole and end.read_bytes() == straight.read_bytes() and
+                (folder / "first.events").read_bytes() + (folder / "second.events").read_bytes() ==
+                (folder / "full.events").read_bytes(), "schedule changed under checkpoint replay")
+        prior_offer = initial_offer
+        for time, path, rate in zip((384, 640), (mid, end), rates, strict=True):
+            tick, genomes, stride, schedule, assigned, offer, material = decode(path)
+            require((tick, stride, schedule, assigned) == (time, 32, policy, 128 if policy else 0) and genomes,
+                    "transition timing changed or fixture went extinct")
+            measured = tuple(a-b for a, b in zip(offer, prior_offer))
+            require(measured == tuple(r * 256 * 64 for r in rate), "prospective food offer differs")
+            prior_offer = offer
+        require(not policy or policy != 1 or material[5] > 0, "mixed fixture failed to process")
+        summary[name] = {"offer": list(offer), "material_counters": list(material), "live": len(genomes)}
+    return summary
+
+
+def run_world(root, binary, protocol, index, seed, stride):
+    folder = root / f"stride-{stride}-seed-{seed}"
+    folder.mkdir()
+    cfg = folder / "world.toml"
+    cfg.write_text(f'schema_version = 1\nseed = {seed}\nfounder_program = 3\nticks = {protocol["ticks"][-1]}\n'
+                   "[world]\n" + "".join(f"{key} = {value}\n" for key, value in protocol["world"].items()) +
+                   f"genome_maintenance_stride = {stride}\n", encoding="utf-8")
+    trajectory = folder / "trajectory"
+    commits = {}
+    try:
+        start(trajectory, binary, cfg, protocol["ticks"][-1], protocol["segment_ticks"])
+        reg, digest = registration_at(trajectory)
+        chain, _ = verified_chain(trajectory, reg, digest)
+        commits = {c.manifest["end_tick"]: c for c in chain}
+    except ERRORS as error:
+        (folder / "trajectory.error").write_text(str(error) + "\n", encoding="utf-8")
+    rows = []
+    for tick in protocol["ticks"]:
+        row = {"tick": tick, "status": "missing"}
+        if tick in commits:
+            current = commits[tick]
+            before = commits[tick - protocol["segment_ticks"]]
+            probe_seed = protocol["probe_seed_base"] + 4096 * index + tick
+            try:
+                incoming = sha256(current.checkpoint)
+                raw = launch(binary, "b05-probe", "--checkpoint", current.checkpoint,
+                             "--entities", str(protocol["sample_size"]), "--seed", str(probe_seed))
+                (folder / f"probe-{tick}.json").write_bytes(raw)
+                decoded = observe(json.loads(raw), current.checkpoint, protocol["sample_size"], probe_seed)
+                require(sha256(current.checkpoint) == incoming, "probe changed checkpoint")
+                with (current.folder / FILES[1]).open() as stream:
+                    births = [e for e in event_records(stream) if e["type"] == "birth"]
+                instructions = (current.manifest["terminal_metrics"]["instructions"] -
+                                before.manifest["terminal_metrics"]["instructions"])
+                row.update(decoded, status="observed" if decoded["population"] else "extinct",
+                           descendant_births=sum(e["parent"] > protocol["world"]["founders"] for e in births),
+                           births=len(births), instructions=instructions,
+                           births_per_1000_instructions=1000 * len(births) / instructions if instructions else None,
+                           checkpoint_sha256=incoming)
+            except ERRORS as error:
+                row.update(status="failed", detail=str(error))
+        staged_json(folder / f"tick-{tick}.json", row)
+        rows.append(row)
+    anchor, endpoint = rows[0], rows[-1]
+    qualified = False
+    if (all(row["status"] == "observed" for row in rows) and
+            all(row["direct_viable"] >= 16 and row["descendant_births"] >= 16 for row in (anchor, endpoint))):
+        start_fraction = Fraction(anchor["retained_processing"], anchor["direct_viable"])
+        end_fraction = Fraction(endpoint["retained_processing"], endpoint["direct_viable"])
+        qualified = start_fraction >= Fraction(3, 4) and start_fraction - end_fraction >= Fraction(1, 4)
+    return {"stride": stride, "seed": seed, "measurable_loss": qualified, "windows": rows}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--transition-only", action="store_true")
+    args = parser.parse_args()
+    binary = args.binary.resolve(strict=True)
+    if args.transition_only:
+        with tempfile.TemporaryDirectory(prefix="ebl-b05-transition-") as folder:
+            transition_fixture(binary, Path(folder) / "transition")
+        print("Verified the matched B05 food schedules and replay at the phase boundary.")
+        return
+    if not args.out:
+        parser.error("calibration requires --out")
+    root = args.out.resolve()
+    root.mkdir(parents=True)
+    snapshot = root / "registration.json"
+    snapshot.write_bytes(REGISTRATION.read_bytes())
+    protocol = read_json(snapshot)
+    staged_json(root / "provenance.json", {"worker_sha256": sha256(binary), "registration_sha256": sha256(snapshot)})
+    transition = transition_fixture(binary, root / "transition")
+    rows = [run_world(root, binary, protocol, index, seed, stride)
+            for stride in protocol["maintenance_strides"] for index, seed in enumerate(protocol["seeds"])]
+    ready = [stride for stride in protocol["maintenance_strides"]
+             if all(w["measurable_loss"] for w in rows if w["stride"] == stride)]
+    summary = {"transition": transition, "worlds": rows, "ready_strides": ready}
+    staged_json(root / "report.json", summary)
+    print(json.dumps({"assigned_worlds": len(rows), "ready_strides": ready,
+                      "measurable_loss": sum(w["measurable_loss"] for w in rows)}, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

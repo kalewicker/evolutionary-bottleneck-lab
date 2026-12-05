@@ -13,12 +13,13 @@ void usage(std::ostream& output) {
     output << "Usage: ebl {validate|fixture|calibrate} --config PATH\n";
     output << "       ebl checkpoint --config PATH --out PATH [--ticks N] [--events PATH]\n"
               "       ebl resume --checkpoint PATH --ticks N --out PATH"
-              " [--insertion-policy {random-block|duplication}] [--events PATH]\n"
+              " [--insertion-policy {random-block|duplication}] [--food-schedule {mixed|yield-sham}] [--events PATH]\n"
               "       ebl inspect --checkpoint PATH\n"
               "       ebl b01-probe --fixture {accessible|exhausted}\n"
               "       ebl b01-probe --checkpoint PATH --entity ID\n"
               "       ebl b01-population --checkpoint PATH --entities N --edits-per-operator N --seed N\n"
-              "       ebl b01-endpoint --checkpoint PATH --entities N --draws N --seed N\n";
+              "       ebl b01-endpoint --checkpoint PATH --entities N --draws N --seed N\n"
+              "       ebl b05-probe --checkpoint PATH --entities N --seed N\n";
 }
 
 int run_world(const ebl::FixtureConfig& config, const ebl::Genome& founder, bool calibrate) {

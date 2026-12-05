@@ -32,6 +32,10 @@ void validate(const WorldConfig& c) {
     if (c.processing_enabled > 1 || (c.processing_enabled == 0 && c.influx_r1 != 0)) {
         throw std::invalid_argument("R1 influx requires processing_enabled=1");
     }
+    if (c.genome_maintenance_stride > 1024 ||
+        (c.genome_maintenance_stride != 0 && c.processing_enabled == 0)) {
+        throw std::invalid_argument("genome maintenance requires processing and a stride at most 1024");
+    }
 }
 
 namespace {
@@ -46,6 +50,7 @@ constexpr std::pair<const char*, std::uint32_t WorldConfig::*> fields[] = {
     {"uptake_cap", &WorldConfig::uptake_cap}, {"point_ppm", &WorldConfig::point_ppm},
     {"insert_ppm", &WorldConfig::insert_ppm}, {"delete_ppm", &WorldConfig::delete_ppm},
     {"processing_enabled", &WorldConfig::processing_enabled}, {"influx_r1", &WorldConfig::influx_r1},
+    {"genome_maintenance_stride", &WorldConfig::genome_maintenance_stride},
 };
 
 std::string_view trim(std::string_view input) {

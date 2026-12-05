@@ -1,6 +1,7 @@
 #include "replay.hpp"
 
 #include "b01.hpp"
+#include "b05.hpp"
 #include "ebl/accessibility.hpp"
 #include "ebl/world.hpp"
 
@@ -24,7 +25,7 @@ ebl::World load_checkpoint(const fs::path& path) {
     std::ifstream input(path, std::ios::binary | std::ios::ate);
     const auto size = input.tellg();
     // Upper bound from the VM's 512 x 512 grid and 1024-word/instruction caps.
-    constexpr std::streamoff max_size = 320 + 512LL * 512 * (24 + 96 + 64 + 3 * 4096);
+    constexpr std::streamoff max_size = 336 + 512LL * 512 * (24 + 96 + 64 + 3 * 4096);
     if (size < 0 || size > max_size) {
         throw std::runtime_error("cannot read checkpoint or size exceeds VM limits");
     }
@@ -282,6 +283,15 @@ std::optional<int> replay_command(int argc, char** argv) {
                                                                 : ebl::InsertionPolicy::random_block);
             next += 2;
         }
+        if (argc >= next + 2 && std::string_view(argv[next]) == "--food-schedule") {
+            const std::string_view schedule(argv[next + 1]);
+            if (schedule != "mixed" && schedule != "yield-sham") {
+                throw std::invalid_argument("unknown food schedule");
+            }
+            world.assign_food_schedule(schedule == "mixed" ? ebl::FoodSchedule::mixed
+                                                           : ebl::FoodSchedule::yield_sham);
+            next += 2;
+        }
         advance(world, ticks, argv[7], parse_events(argc, argv, next));
     } else if (command == "inspect") {
         if (argc != 4 || std::string_view(argv[2]) != "--checkpoint") {
@@ -296,6 +306,18 @@ std::optional<int> replay_command(int argc, char** argv) {
         population_probe(argc, argv, false);
     } else if (command == "b01-endpoint") {
         population_probe(argc, argv, true);
+    } else if (command == "b05-probe") {
+        if (argc != 8 || std::string_view(argv[2]) != "--checkpoint" ||
+            std::string_view(argv[4]) != "--entities" || std::string_view(argv[6]) != "--seed") {
+            throw std::invalid_argument("expected b05-probe --checkpoint PATH --entities N --seed N");
+        }
+        const auto count = decimal(argv[5], "expected an integer entity count");
+        if (count == 0 || count > 256) {
+            throw std::invalid_argument("expected entities in [1, 256]");
+        }
+        const auto seed = decimal(argv[7], "expected an integer seed");
+        const auto world = load_checkpoint(argv[3]);
+        print_b05(world, static_cast<std::uint32_t>(count), seed);
     } else {
         return std::nullopt;
     }

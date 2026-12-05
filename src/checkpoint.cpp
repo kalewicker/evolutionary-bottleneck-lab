@@ -12,6 +12,7 @@ constexpr std::array<std::uint8_t, 8> magic{'E', 'B', 'L', 'S', 'T', 'A', 'T', '
 constexpr std::uint32_t ordinary_format = 1;
 constexpr std::uint32_t treatment_format = 2;
 constexpr std::uint32_t processing_format = 3;
+constexpr std::uint32_t calibrated_processing_format = 4;
 constexpr std::uint32_t vm_version = 1;
 
 [[noreturn]] void invalid(const char* reason) {
@@ -128,7 +129,10 @@ std::vector<std::uint8_t> World::checkpoint() const {
     };
     const bool treated = insertion_policy_ != InsertionPolicy::ordinary;
     const bool processing = config_.processing_enabled != 0;
-    put(processing ? processing_format : treated ? treatment_format : ordinary_format, vm_version);
+    const bool calibrated = config_.genome_maintenance_stride != 0 || food_schedule_ != FoodSchedule::fixed;
+    const auto format = calibrated ? calibrated_processing_format : processing ? processing_format :
+                         treated ? treatment_format : ordinary_format;
+    put(format, vm_version);
     config_fields(config_, put);
     if (processing) {
         put(config_.influx_r1);
@@ -156,6 +160,10 @@ std::vector<std::uint8_t> World::checkpoint() const {
         sequence(organism.genome, instruction);
         sequence(organism.offspring, instruction);
     }
+    if (calibrated) {
+        put(config_.genome_maintenance_stride, static_cast<std::uint32_t>(food_schedule_),
+            food_transition_tick_);
+    }
     if (treated || processing) {
         put(static_cast<std::uint32_t>(insertion_policy_));
     }
@@ -177,7 +185,8 @@ World World::restore(std::span<const std::uint8_t> bytes) {
 
     Reader reader(body.subspan(magic.size()));
     const auto format = reader.read<std::uint32_t>();
-    const bool processing = format == processing_format;
+    const bool calibrated = format == calibrated_processing_format;
+    const bool processing = format == processing_format || calibrated;
     if ((format != ordinary_format && format != treatment_format && !processing) ||
         reader.read<std::uint32_t>() != vm_version) {
         invalid("unsupported checkpoint or VM version");
@@ -260,6 +269,24 @@ World World::restore(std::span<const std::uint8_t> bytes) {
         }
         previous = id;
         world.entities_.emplace_hint(world.entities_.end(), id, std::move(organism));
+    }
+    if (calibrated) {
+        std::uint32_t schedule;
+        get(world.config_.genome_maintenance_stride, schedule, world.food_transition_tick_);
+        validate(world.config_);
+        if (schedule == 0) {
+            if (world.food_transition_tick_ != 0 || world.config_.genome_maintenance_stride == 0) {
+                invalid("noncanonical processing calibration");
+            }
+        } else {
+            if (world.food_transition_tick_ > tick ||
+                schedule > static_cast<std::uint32_t>(FoodSchedule::yield_sham)) {
+                invalid("invalid food transition in checkpoint");
+            }
+            const auto start = world.food_transition_tick_;
+            world.assign_food_schedule(static_cast<FoodSchedule>(schedule));
+            world.food_transition_tick_ = start;
+        }
     }
     if (format == treatment_format || processing) {
         const auto policy = reader.read<std::uint32_t>();

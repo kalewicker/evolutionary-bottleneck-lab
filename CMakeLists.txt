@@ -17,7 +17,7 @@ add_library(ebl_core src/config.cpp src/world.cpp src/founder.cpp src/checkpoint
 target_include_directories(ebl_core PUBLIC include)
 target_compile_features(ebl_core PUBLIC cxx_std_20)
 
-add_executable(ebl app/main.cpp app/replay.cpp app/b01.cpp)
+add_executable(ebl app/main.cpp app/replay.cpp app/b01.cpp app/b05.cpp)
 target_link_libraries(ebl PRIVATE ebl_core)
 
 include(CTest)
@@ -55,5 +55,8 @@ if(BUILD_TESTING)
         add_test(NAME b05_processing_replay COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_b05_processing.py"
             --binary $<TARGET_FILE:ebl> --fixture $<TARGET_FILE:ebl_b05_fixture>)
+        add_test(NAME b05_food_transition COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/calibrate_b05.py"
+            --binary $<TARGET_FILE:ebl> --transition-only)
     endif()
 endif()

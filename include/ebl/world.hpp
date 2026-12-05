@@ -68,6 +68,8 @@ struct Counters {
 };
 
 enum class InsertionPolicy : std::uint8_t { ordinary, random_block, duplication };
+enum class FoodSchedule : std::uint8_t { fixed, mixed, yield_sham };
+inline constexpr std::uint64_t food_transition_window = 256;
 enum class DivisionOutcome { born, invalid_length, unaffordable };
 
 struct BlockInsertion {
@@ -107,6 +109,7 @@ public:
     static World restore(std::span<const std::uint8_t> bytes);
     InsertionPolicy insertion_policy() const { return insertion_policy_; }
     void assign_insertion_policy(InsertionPolicy policy);
+    void assign_food_schedule(FoodSchedule schedule);
 
     std::uint64_t tick() const { return tick_; }
     const auto& entities() const { return entities_; }
@@ -142,6 +145,8 @@ private:
     ProcessingLedger processing_;
     Counters counters_;
     InsertionPolicy insertion_policy_{InsertionPolicy::ordinary};
+    FoodSchedule food_schedule_{FoodSchedule::fixed};
+    std::uint64_t food_transition_tick_{};
 };
 
 } // namespace ebl

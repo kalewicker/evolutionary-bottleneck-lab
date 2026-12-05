@@ -153,21 +153,42 @@ bool World::process(Cell& cell, std::uint8_t recipe, std::uint32_t requested) {
     return batches > 0;
 }
 
+void World::assign_food_schedule(FoodSchedule schedule) {
+    if (!config_.processing_enabled || config_.influx != 16 || config_.influx_r1 != 0 ||
+        food_schedule_ != FoodSchedule::fixed ||
+        (schedule != FoodSchedule::mixed && schedule != FoodSchedule::yield_sham)) {
+        throw std::invalid_argument("food transition requires a fixed direct offer of 16 R0 and processing enabled");
+    }
+    food_schedule_ = schedule;
+    food_transition_tick_ = tick_;
+}
+
 void World::step(std::vector<LifecycleEvent>* events) {
     if (tick_ == std::numeric_limits<std::uint64_t>::max()) {
         throw std::overflow_error("tick counter exhausted");
+    }
+    auto offered_r0 = config_.influx;
+    auto offered_r1 = config_.influx_r1;
+    if (food_schedule_ != FoodSchedule::fixed) {
+        const auto replaced = tick_ - food_transition_tick_ < food_transition_window ? 4U : 8U;
+        if (food_schedule_ == FoodSchedule::mixed) {
+            offered_r0 -= replaced;
+            offered_r1 = replaced;
+        } else {
+            offered_r0 -= replaced / 2U;
+        }
     }
     for (std::uint32_t i = 0; i < cells_.size(); ++i) {
         auto& cell = cells_[i];
         if (i % config_.width % config_.source_stride == 0 &&
             i / config_.width % config_.source_stride == 0) {
-            const auto added = renew(cell.food, config_.influx);
+            const auto added = renew(cell.food, offered_r0);
             if (config_.processing_enabled) {
-                const auto raw = renew(cell.r1, config_.influx_r1);
+                const auto raw = renew(cell.r1, offered_r1);
                 checked_add(processing_.admitted_r0, added);
-                checked_add(processing_.rejected_r0, config_.influx - added);
+                checked_add(processing_.rejected_r0, offered_r0 - added);
                 checked_add(processing_.admitted_r1, raw);
-                checked_add(processing_.rejected_r1, config_.influx_r1 - raw);
+                checked_add(processing_.rejected_r1, offered_r1 - raw);
             }
         }
         if (cell.signal > 0) {
@@ -184,7 +205,10 @@ void World::step(std::vector<LifecycleEvent>* events) {
     for (const auto id : active) {
         auto& organism = entities_.at(id);
         checked_add(counters_.activations, 1);
-        if (!pay(organism, 1)) {
+        const auto stride = config_.genome_maintenance_stride;
+        const auto maintenance = stride == 0 ? 0U :
+                                 (static_cast<std::uint32_t>(organism.genome.size()) + stride - 1) / stride;
+        if (!pay(organism, 1 + maintenance)) {
             die(id, events);
             continue;
         }

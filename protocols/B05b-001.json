@@ -1,0 +1,20 @@
+{
+  "id": "B05b-001",
+  "seeds": [63001, 63002, 63003, 63004],
+  "maintenance_strides": [0, 32, 16],
+  "ticks": [256, 768, 1280],
+  "segment_ticks": 256,
+  "sample_size": 32,
+  "probe_seed_base": 64000000,
+  "world": {
+    "width": 16,
+    "height": 16,
+    "founders": 16,
+    "processing_enabled": 1,
+    "influx": 16,
+    "source_stride": 1,
+    "point_ppm": 5000,
+    "insert_ppm": 50000,
+    "delete_ppm": 50000
+  }
+}
