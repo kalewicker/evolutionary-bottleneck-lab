@@ -13,11 +13,11 @@ elseif(EBL_SANITIZERS)
     message(FATAL_ERROR "EBL_SANITIZERS requires Clang or GCC")
 endif()
 
-add_library(ebl_core src/config.cpp src/world.cpp src/founder.cpp src/checkpoint.cpp)
+add_library(ebl_core src/config.cpp src/world.cpp src/founder.cpp src/checkpoint.cpp src/accessibility.cpp)
 target_include_directories(ebl_core PUBLIC include)
 target_compile_features(ebl_core PUBLIC cxx_std_20)
 
-add_executable(ebl app/main.cpp app/replay.cpp)
+add_executable(ebl app/main.cpp app/replay.cpp app/b01.cpp)
 target_link_libraries(ebl PRIVATE ebl_core)
 
 include(CTest)
@@ -37,5 +37,7 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_segment_recovery.py" --binary $<TARGET_FILE:ebl>)
         add_test(NAME branch_ancestry COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_branch_ancestry.py" --binary $<TARGET_FILE:ebl>)
+        add_test(NAME b01_accessibility COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_b01_accessibility.py" --binary $<TARGET_FILE:ebl>)
     endif()
 endif()

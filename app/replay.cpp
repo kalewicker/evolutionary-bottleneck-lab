@@ -1,5 +1,7 @@
 #include "replay.hpp"
 
+#include "b01.hpp"
+#include "ebl/accessibility.hpp"
 #include "ebl/world.hpp"
 
 #include <charconv>
@@ -170,6 +172,34 @@ std::optional<fs::path> parse_events(int argc, char** argv, int next) {
     return fs::path(argv[next + 1]);
 }
 
+void probe(int argc, char** argv) {
+    if (argc == 4 && std::string_view(argv[2]) == "--fixture") {
+        const std::string_view name(argv[3]);
+        if (name != "accessible" && name != "exhausted") {
+            throw std::invalid_argument("unknown B01 fixture");
+        }
+        print_b01(ebl::b01::fixture_genome(name == "exhausted"), 0, 0);
+        return;
+    }
+    if (argc != 6 || std::string_view(argv[2]) != "--checkpoint" ||
+        std::string_view(argv[4]) != "--entity") {
+        throw std::invalid_argument("expected b01-probe --checkpoint PATH --entity ID");
+    }
+    const std::string_view id_text(argv[5]);
+    ebl::EntityId id{};
+    const auto end = id_text.data() + id_text.size();
+    const auto parsed = std::from_chars(id_text.data(), end, id);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || id == 0) {
+        throw std::invalid_argument("expected a positive decimal entity ID");
+    }
+    const auto world = load_checkpoint(argv[3]);
+    const auto found = world.entities().find(id);
+    if (found == world.entities().end()) {
+        throw std::invalid_argument("entity is absent from checkpoint");
+    }
+    print_b01(found->second.genome, world.tick(), id);
+}
+
 } // namespace
 
 std::optional<int> replay_command(int argc, char** argv) {
@@ -202,6 +232,8 @@ std::optional<int> replay_command(int argc, char** argv) {
         const auto world = load_checkpoint(argv[3]);
         metrics_header();
         metrics(world);
+    } else if (command == "b01-probe") {
+        probe(argc, argv);
     } else {
         return std::nullopt;
     }

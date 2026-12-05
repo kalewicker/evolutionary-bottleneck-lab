@@ -48,3 +48,7 @@ python3 scripts/check_replay.py --full --binary build/release/ebl --out runs/E02
 ## Recoverable runs
 
 The [segment runner](docs/segment-commits.md) publishes checkpoints, lifecycle events, and metrics in one commit per segment. Resume verifies the saved chain and continues from its last published tick. Fork creates an independent no-op branch from a pinned ancestral commit. [E02b](docs/E02b-001-closeout.md) verified nine process-termination cases, and [E02c](docs/E02c-001-closeout.md) verified shared ancestry and independent branch recovery.
+
+## B01 accessibility
+
+The [one-edit probe](docs/b01-accessibility.md) evaluates food uptake, signal emission and faithful reproduction on authored controls or a selected checkpoint entity. The [B01a report](docs/B01a-001-closeout.md) documents the retained-gain and catalogue-exhaustion checks.

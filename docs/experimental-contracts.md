@@ -6,11 +6,13 @@ The first development slice covers M0 infrastructure and the M1 living VM positi
 
 ## M2 checkpoint and branch runner
 
-[E02a-001](E02a-001-closeout.md) verified the canonical codec and CLI no-op forks. [E02b-001](E02b-001-closeout.md) verified atomic checkpoint, event and metric commits within one trajectory. [E02c-001](E02c-001-closeout.md) verified sibling and nested no-op forks from pinned commits. Treatment assignment and the B01 evaluator remain to be integrated.
+[E02a-001](E02a-001-closeout.md) verified the canonical codec and CLI no-op forks. [E02b-001](E02b-001-closeout.md) verified atomic checkpoint, event and metric commits within one trajectory. [E02c-001](E02c-001-closeout.md) verified sibling and nested no-op forks from pinned commits. Treatment assignment remains to be integrated.
 
 Store the canonical future-affecting state, including both simulation RNG streams, the ID allocator, buffers, resources, counters and completed tick. Store checkpoint files and immutable event and metric segments before publishing a single commit manifest with their hashes and ranges. Use a fresh staging path and publish the manifest atomically. Flush content and directory metadata when promising recovery from host power loss. Resume only from the last verified commit and preserve uncommitted segments for inspection. A no-op fork and an uninterrupted run must produce identical state, event suffix and report counts. Test by forcing process termination before and after each publication step.
 
 ## B01 accessibility
+
+[B01a-001](B01a-001-closeout.md) verified the finite one-edit controls and the read-only checkpoint probe. A calibrated population assay and a preregistered mutation challenge are the next steps before E03.
 
 Before E04, validate the detector using an enumerable one-edit neighborhood containing a viable mutant with a retained parental capability and a new verified capability. Include a catalogue-exhaustion fixture where the parent already expresses every enabled sentinel. Report catalogue headroom, candidate counts, viability, parental-function retention and gain separately. Require evidence of destructive edits and sustained reproduction before diagnosing destructive variation. An exhausted catalogue or inadequate probe resolution leaves eligibility unresolved.
 
