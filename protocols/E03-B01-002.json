@@ -1,0 +1,70 @@
+{
+  "id": "E03-B01-002",
+  "settings": [
+    {
+      "id": "half",
+      "ppm": [
+        2500,
+        25000,
+        25000
+      ],
+      "seeds": [
+        56001,
+        56002,
+        56003,
+        56004,
+        56005,
+        56006,
+        56007,
+        56008,
+        56009,
+        56010,
+        56011,
+        56012,
+        56013,
+        56014,
+        56015,
+        56016,
+        56017,
+        56018,
+        56019,
+        56020,
+        56021,
+        56022,
+        56023,
+        56024
+      ]
+    }
+  ],
+  "checkpoint_ticks": [
+    256,
+    512,
+    768,
+    1024,
+    1280
+  ],
+  "entities": 64,
+  "edits_per_operator": 16,
+  "probe_seed_base": 57000000,
+  "probe_timeout_seconds": 60,
+  "world": {
+    "width": 32,
+    "height": 32,
+    "founders": 16,
+    "source_stride": 2,
+    "influx": 8
+  },
+  "eligibility": {
+    "catalogue": [
+      "uptake",
+      "emission"
+    ],
+    "min_descendant_births": 16,
+    "min_live": 16,
+    "min_viable_parents": 51,
+    "min_headroom_attempts": 2448,
+    "j_upper_percent_exclusive": 2,
+    "cohort_size": 8
+  },
+  "cohort_selection": "first_eligible"
+}
