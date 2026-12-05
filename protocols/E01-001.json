@@ -1,0 +1,32 @@
+{
+  "id": "E01-001",
+  "ticks": 1024,
+  "seeds": [41001, 41002, 41003, 41004],
+  "influx_per_source": [8, 16, 32],
+  "mutation_ppm": {
+    "off": [0, 0, 0],
+    "nominal": [5000, 50000, 50000],
+    "stress": [10000, 100000, 100000]
+  },
+  "world": {
+    "width": 32,
+    "height": 32,
+    "founders": 16,
+    "quantum": 4,
+    "max_genome": 256,
+    "max_memory_words": 256,
+    "founder_energy": 128,
+    "child_energy": 128,
+    "energy_cap": 1024,
+    "resource_cap": 256,
+    "source_stride": 2,
+    "uptake_cap": 32
+  },
+  "timeout_seconds_per_case": 30,
+  "candidate_rule": {
+    "off_min_sustained": 4,
+    "nominal_min_sustained": 3,
+    "prioritize": "lowest qualifying influx",
+    "requires_all_records_valid": true
+  }
+}

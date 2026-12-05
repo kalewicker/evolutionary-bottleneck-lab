@@ -1,0 +1,36 @@
+# Evolutionary Bottleneck Laboratory
+
+A headless C++20 program ecology for paired experiments on artificial evolution. The initial implementation includes the VM, paid reproduction, deterministic scheduling, baseline mutation, and an exact resource ledger. The development fixture starts with a hand-authored replicator and checks that its descendants reproduce under the same instruction and energy rules.
+
+## Build and run
+
+From this directory, with CMake 3.24 or later, Make, and a C++20 compiler:
+
+```sh
+cmake --preset debug
+cmake --build --preset debug --parallel
+ctest --preset debug
+build/debug/ebl validate --config configs/fixtures/replication.toml
+build/debug/ebl fixture --config configs/fixtures/replication.toml
+```
+
+The `release` preset builds an optimized binary. The `sanitize` preset enables ASan and UBSan with Clang or GCC. The scaffold has no external library dependencies.
+
+The fixture prints one CSV result and returns success if an offspring produces another generation, the population survives to the fixed horizon, and the ledger balances at every tick. The all-source food map is a development positive control.
+
+## E01 calibration
+
+The [original founder](docs/E01-001-closeout.md) failed the multigeneration viability gate on the sparse food map. The [foraging founder](docs/E01-002-closeout.md) sustained reproduction in all 36 runs, qualifying 8 quanta per source per tick as the candidate regime for E03.
+
+To reproduce the fixed panel in a fresh output directory, use Python 3.10 or later with the Release build:
+
+```sh
+cmake --preset release
+cmake --build --preset release --parallel
+python3 scripts/run_e01.py --registration E01-002 --binary build/release/ebl --out runs/E01-002-replay
+```
+
+Select `E01-001` to replay the original founder panel in a separate results directory. The runner requires a fresh output directory and records every assigned case. `ebl calibrate --config PATH` returns zero for completed observations, including extinction and non-establishment.
+
+- [VM and energy rules](docs/vm-spec.md)
+- [Implementation gates and revised experimental contracts](docs/experimental-contracts.md)

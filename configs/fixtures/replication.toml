@@ -1,0 +1,10 @@
+schema_version = 1
+seed = 42
+ticks = 512
+
+[world]
+width = 16
+height = 16
+founders = 4
+influx = 16
+source_stride = 1

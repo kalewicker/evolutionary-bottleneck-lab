@@ -1,0 +1,25 @@
+# Implementation gates and revised experimental contracts
+
+The first development slice covers M0 infrastructure and the M1 living VM positive control. Run the complete E01 calibration on a fixed seed and parameter matrix before selecting candidate regimes. Record all rows, including extinction and non-establishment. Measure throughput and keep calibration outcomes separate from later eligibility and rescue results.
+
+[E01-001](E01-001-closeout.md) completed without a baseline candidate. The original founder's delayed movement prevented unmutated offspring from reaching food in the observed replays. The off-source newborn fixture and [E01-002](E01-002-closeout.md) validated the foraging founder. Eight quanta per source per tick qualifies as the candidate regime for E03 after checkpoint and replay verification.
+
+## M2 checkpoint and branch runner
+
+Store the canonical future-affecting state, including both simulation RNG streams, the ID allocator, buffers, resources, counters and completed tick. Store checkpoint files and immutable event and metric segments before publishing a single commit manifest with their hashes and ranges. Use a fresh staging path and publish the manifest atomically. Flush content and directory metadata when promising recovery from host power loss. Resume only from the last verified commit and preserve uncommitted segments for inspection. A no-op fork and an uninterrupted run must produce identical state, event suffix and report counts. Test by forcing process termination before and after each publication step.
+
+## B01 accessibility
+
+Before E04, validate the detector using an enumerable one-edit neighborhood containing a viable mutant with a retained parental capability and a new verified capability. Include a catalogue-exhaustion fixture where the parent already expresses every enabled sentinel. Report catalogue headroom, candidate counts, viability, parental-function retention and gain separately. Require evidence of destructive edits and sustained reproduction before diagnosing destructive variation. An exhausted catalogue or inadequate probe resolution leaves eligibility unresolved.
+
+Compare duplication and random insertion with matched edit attempts, insertion lengths and insertion-site distributions. Record realized edits, changed instructions, costs and birth acceptance. Use duplication minus sham for the primary common-kernel comparison in E05. The native kernel tests practical access including operator effects. Report both, with the unchanged branch as a reference. At fixed horizon, prespecify the joint outcome of survival and accessibility and report survivor-conditioned accessibility separately. Freeze the estimator, confidence-interval criterion, viability gate, attempted-ancestor cap, horizon and minimum relevant effect after pilot calibration and before confirmation. Define a separate prevention endpoint with extinction as a competing outcome.
+
+Before committing to the pilot schedule, benchmark an entire fork-to-report run. Count actual candidate evaluations and repeated probes separately from evolutionary work. Reuse exact deterministic fork assays only when their inputs and kernels match. Include an interrupted-write replay, the accessibility fixtures, and paired statistics from saved records in this integration gate.
+
+## B05 processing
+
+Specify recipe batching and test the full path through uptake, conversion and reproduction. The draft one-batch R1 → R2 → R0 chain yields two R0 for two PROCESS instructions and an ABSORB. At one energy per instruction that cycle consumes at least one more energy than it yields. Select a calibrated recipe schedule only after a functional processor has an advantage over a cost-matched, processing-disabled version under the processing schedule. Include direct-food competition as a reference. Freeze the offered resource schedule and the direct-food sham before branching. Report admitted potential energy, saturation and realized intake as measured outcomes.
+
+## B09 retention
+
+For the paired persistence endpoint, define the common cohort from verified capabilities available at the shared fork and measure availability at the same lag in every arm. The estimand is persistence conditional on availability at fork. Count post-fork discoveries still available one lag later per assigned world as a separate endpoint, including worlds with zero discoveries. Verify expression or permitted retrieval using provenance-guided candidates. Calibrate sensitivity on saved worlds with known rare carriers and record unresolved searches explicitly. Use the defined freeze, attempt cap and missingness rules before confirmation.

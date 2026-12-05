@@ -1,0 +1,94 @@
+#pragma once
+
+#include "ebl/config.hpp"
+#include "ebl/core.hpp"
+
+#include <array>
+#include <cstdint>
+#include <map>
+#include <vector>
+
+namespace ebl {
+
+using EntityId = std::uint64_t;
+
+enum class Op : std::uint8_t {
+    nop, li, mov, add, sub, nand, cmp, jmp, jnz, call, ret, read, write, alloc,
+    sense, turn, move, absorb, emit, copy, divide,
+    build, transfer, process,
+};
+
+struct Instr {
+    Op op{};
+    std::uint8_t a{}, b{}, c{};
+    bool operator==(const Instr&) const = default;
+};
+
+using Genome = std::vector<Instr>;
+Genome replication_founder(FounderProgram program = FounderProgram::original);
+
+struct Organism {
+    EntityId parent{};
+    EntityId founder{};
+    std::uint64_t born_at{};
+    std::uint32_t cell{}, energy{}, pc{}, facing{};
+    std::array<std::uint32_t, 8> registers{};
+    std::vector<std::uint32_t> memory;
+    std::vector<std::uint32_t> stack;
+    Genome genome;
+    Genome offspring;
+    bool operator==(const Organism&) const = default;
+};
+
+struct Cell {
+    EntityId occupant{};
+    std::uint32_t food{}, signal{};
+    bool operator==(const Cell&) const = default;
+};
+
+struct Ledger {
+    std::uint64_t initial{}, admitted{}, rejected{}, dissipated{};
+    bool operator==(const Ledger&) const = default;
+};
+
+struct Counters {
+    std::uint64_t births{}, deaths{}, attempts{}, activations{}, instructions{};
+    std::uint64_t invalid_edits{}, unaffordable_edits{};
+    bool operator==(const Counters&) const = default;
+};
+
+class World {
+public:
+    World(WorldConfig config, std::uint64_t seed, const Genome& founder);
+    void step();
+
+    std::uint64_t tick() const { return tick_; }
+    const auto& entities() const { return entities_; }
+    const auto& cells() const { return cells_; }
+    const Ledger& ledger() const { return ledger_; }
+    const Counters& counters() const { return counters_; }
+    std::uint64_t mutation_state() const { return mutation_.state(); }
+    std::uint64_t stored_energy() const;
+    bool balanced() const;
+
+private:
+    EntityId add_organism(std::uint32_t cell, std::uint32_t energy, EntityId parent,
+                          EntityId founder, Genome genome, std::uint64_t born_at);
+    std::uint32_t neighbor(std::uint32_t cell, std::uint32_t direction) const;
+    bool pay(Organism& organism, std::uint32_t cost);
+    void die(EntityId id);
+    void execute(EntityId id, Organism& organism);
+    bool divide(EntityId id, Organism& parent);
+    void mutate(Genome& genome);
+
+    WorldConfig config_;
+    Rng scheduler_, mutation_;
+    std::vector<Cell> cells_;
+    std::map<EntityId, Organism> entities_;
+    EntityId next_id_{1};
+    std::uint64_t tick_{};
+    Ledger ledger_;
+    Counters counters_;
+};
+
+} // namespace ebl

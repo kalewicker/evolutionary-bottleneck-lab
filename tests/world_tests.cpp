@@ -1,0 +1,234 @@
+#include "ebl/world.hpp"
+
+#include <array>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+
+namespace {
+
+void require(bool condition, const char* message) {
+    if (!condition) {
+        throw std::runtime_error(message);
+    }
+}
+
+void rng_contract() {
+    ebl::Rng rng(42, 54);
+    constexpr std::array expected{0xa15c02b7U, 0x7b47f409U, 0xba1d3330U,
+                                  0x83d2f293U, 0xbfa4784bU, 0xcbed606eU};
+    for (const auto value : expected) {
+        require(rng.next() == value, "PCG32 golden sequence changed");
+    }
+    auto scheduler = ebl::Rng::derived(42, ebl::Stream::scheduler);
+    auto mutation = ebl::Rng::derived(42, ebl::Stream::mutation);
+    require(scheduler.next() != mutation.next(), "domain derivation fixture collided");
+
+    auto count = std::numeric_limits<std::uint64_t>::max();
+    try {
+        ebl::checked_add(count, 1);
+        throw std::logic_error("unchecked counter overflow");
+    } catch (const std::overflow_error&) {
+        require(count == std::numeric_limits<std::uint64_t>::max(), "overflow changed counter");
+    }
+}
+
+void division_contract() {
+    using ebl::Op;
+    const ebl::Genome program{{Op::copy}, {Op::copy}, {Op::copy}, {Op::copy},
+                              {Op::divide}, {Op::li, 1, 0, 32}, {Op::absorb, 1}, {Op::divide}};
+    ebl::WorldConfig c;
+    c.width = c.height = 4;
+    c.founders = 1;
+    c.energy_cap = c.founder_energy = 21;
+    c.child_energy = 2;
+    c.quantum = 5;
+    c.influx = 16;
+    ebl::World control(c, 29, program);
+    control.step();
+    const auto& newborn = control.entities().at(2);
+    require(control.counters().births == 1 && control.entities().size() == 2,
+            "unedited child was affordable");
+    require(newborn.parent == 1 && newborn.born_at == 1 && newborn.energy == 2 && newborn.pc == 0,
+            "newborn activated too early or got incorrect initial state");
+    require(newborn.genome == ebl::Genome(4, {Op::copy}), "birth did not use offspring buffer");
+    require(control.entities().at(1).offspring.empty(), "successful birth left a full buffer");
+    require(control.balanced(), "successful division went out of balance");
+
+    c.insert_ppm = 1'000'000;
+    ebl::World insertion(c, 29, program);
+    auto expected_rng = ebl::Rng::derived(29, ebl::Stream::mutation);
+    expected_rng.bounded(1'000'000);
+    expected_rng.bounded(5);
+    expected_rng.bounded(21);
+    for (int i = 0; i < 3; ++i) {
+        expected_rng.bounded(256);
+    }
+    insertion.step();
+    const auto& parent = insertion.entities().at(1);
+    require(insertion.entities().size() == 1 && insertion.counters().births == 0 &&
+            insertion.counters().unaffordable_edits == 1, "long edit did not reject division");
+    require(parent.energy == 11 && parent.offspring == ebl::Genome(4, {Op::copy}) &&
+            parent.registers[7] == 0, "unaffordable edit changed parent state");
+    require(insertion.mutation_state() == expected_rng.state(), "rejected birth consumed wrong draws");
+    require(insertion.balanced(), "rejected division went out of balance");
+    insertion.step();
+    require(insertion.counters().births == 1 && insertion.entities().at(2).genome.size() == 5,
+            "rejected birth used an ID or could not retry with the preserved buffer");
+    require(insertion.balanced(), "retried division went out of balance");
+
+    c.insert_ppm = 0;
+    c.delete_ppm = 1'000'000;
+    ebl::World deletion(c, 29, program);
+    deletion.step();
+    require(deletion.counters().invalid_edits == 1 && deletion.counters().births == 0 &&
+            deletion.entities().at(1).offspring.size() == 4 && deletion.balanced(),
+            "below-minimum-length offspring was repaired or committed");
+}
+
+void control_flow_contract() {
+    using ebl::Op;
+    const ebl::Genome program{{Op::call, 0, 0, 3}, {Op::jmp, 0, 255, 254},
+                             {Op::nop}, {Op::ret}};
+    ebl::WorldConfig c;
+    c.founders = 1;
+    c.quantum = 1;
+    ebl::World world(c, 0, program);
+    world.step();
+    require(world.entities().at(1).pc == 3 && world.entities().at(1).stack == std::vector{1U},
+            "CALL did not push the next PC");
+    world.step();
+    require(world.entities().at(1).pc == 1 && world.entities().at(1).stack.empty(),
+            "RET did not restore the next PC");
+    world.step();
+    require(world.entities().at(1).pc == 3, "negative relative jump did not wrap");
+    world.step();
+    require(world.entities().at(1).pc == 0 && world.entities().at(1).registers[7] == 0,
+            "empty RET failed to advance and report failure");
+}
+
+void check_invariants(const ebl::World& world, const ebl::WorldConfig& c) {
+    require(world.balanced(), "exact energy accounting failed");
+    std::size_t occupied = 0;
+    for (std::size_t i = 0; i < world.cells().size(); ++i) {
+        const auto& cell = world.cells()[i];
+        require(cell.food <= c.resource_cap && cell.signal <= c.resource_cap, "cell capacity exceeded");
+        if (cell.occupant != 0) {
+            require(world.entities().at(cell.occupant).cell == i, "occupancy index disagrees");
+            ++occupied;
+        }
+    }
+    require(occupied == world.entities().size(), "entity count disagrees with occupancy");
+    for (const auto& [id, organism] : world.entities()) {
+        require(id != 0 && world.cells().at(organism.cell).occupant == id, "orphaned entity");
+        require(organism.pc < organism.genome.size() && organism.genome.size() >= 4 &&
+                organism.genome.size() <= c.max_genome && organism.offspring.size() <= c.max_genome &&
+                organism.memory.size() <= c.max_memory_words && organism.stack.size() <= 16 &&
+                organism.energy <= c.energy_cap, "invalid VM state");
+    }
+}
+
+void replication_contract() {
+    ebl::WorldConfig c;
+    c.width = c.height = 16;
+    c.point_ppm = 5'000;
+    c.insert_ppm = c.delete_ppm = 50'000;
+    const auto founder = ebl::replication_founder();
+    ebl::World first(c, 42, founder);
+    ebl::World second(c, 42, founder);
+    bool mutation_observed = false;
+    for (int i = 0; i < 512; ++i) {
+        first.step();
+        second.step();
+        check_invariants(first, c);
+        require(first.cells() == second.cells() && first.entities() == second.entities() &&
+                first.counters() == second.counters() && first.ledger() == second.ledger() &&
+                first.mutation_state() == second.mutation_state(), "same seed diverged");
+        for (const auto& [id, organism] : first.entities()) {
+            mutation_observed |= organism.parent != 0 && organism.genome != founder;
+        }
+    }
+    require(first.counters().births > 0 && !first.entities().empty() && mutation_observed,
+            "mutation-enabled development fixture did not reproduce with variation");
+}
+
+void off_source_newborn_contract() {
+    ebl::WorldConfig c;
+    c.width = c.height = 8;
+    c.founders = 1;
+    c.source_stride = 2;
+    const auto program = ebl::replication_founder(ebl::FounderProgram::foraging);
+    ebl::World world(c, 42, program);
+    const auto is_source = [&](std::uint32_t cell) {
+        return cell % c.width % c.source_stride == 0 && cell / c.width % c.source_stride == 0;
+    };
+    bool newborn_found_food = false;
+    bool newborn_reproduced = false;
+    for (int tick = 0; tick < 512; ++tick) {
+        world.step();
+        check_invariants(world, c);
+        const auto child = world.entities().find(2);
+        if (child != world.entities().end()) {
+            const auto& newborn = child->second;
+            if (newborn.born_at == world.tick()) {
+                require(newborn.parent == 1 && !is_source(newborn.cell) && newborn.genome == program,
+                        "fixture did not produce an unmutated off-source newborn");
+            }
+            if (!newborn_found_food) {
+                require(newborn.offspring.empty(), "newborn copied before seeking food");
+                newborn_found_food = is_source(newborn.cell) && world.cells()[newborn.cell].food > 0;
+            }
+        }
+        for (const auto& [id, organism] : world.entities()) {
+            if (organism.parent == 2) {
+                require(organism.genome == program, "mutation-off grandchild changed code");
+                newborn_reproduced = true;
+            }
+        }
+        if (newborn_reproduced) {
+            break;
+        }
+    }
+    require(newborn_found_food && newborn_reproduced, "off-source newborn failed to forage and divide");
+}
+
+void arbitrary_genome_contract() {
+    ebl::WorldConfig c;
+    c.width = c.height = 4;
+    c.founders = 1;
+    ebl::Rng rng(1, 1);
+    for (std::uint64_t seed = 0; seed < 1'000; ++seed) {
+        ebl::Genome genome(4 + rng.bounded(32));
+        for (auto& instruction : genome) {
+            instruction = {
+                static_cast<ebl::Op>(rng.bounded(32)), static_cast<std::uint8_t>(rng.bounded(256)),
+                static_cast<std::uint8_t>(rng.bounded(256)), static_cast<std::uint8_t>(rng.bounded(256)),
+            };
+        }
+        ebl::World world(c, seed, genome);
+        for (int tick = 0; tick < 64; ++tick) {
+            const auto before = world.counters().instructions;
+            world.step();
+            require(world.counters().instructions - before <= c.width * c.height * c.quantum,
+                    "instruction quantum exceeded");
+            check_invariants(world, c);
+        }
+    }
+}
+
+} // namespace
+
+int main() {
+    try {
+        rng_contract();
+        division_contract();
+        control_flow_contract();
+        replication_contract();
+        off_source_newborn_contract();
+        arbitrary_genome_contract();
+        std::cout << "World contracts passed\n";
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}
