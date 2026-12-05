@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <span>
 #include <vector>
 
 namespace ebl {
@@ -61,6 +62,8 @@ class World {
 public:
     World(WorldConfig config, std::uint64_t seed, const Genome& founder);
     void step();
+    std::vector<std::uint8_t> checkpoint() const;
+    static World restore(std::span<const std::uint8_t> bytes);
 
     std::uint64_t tick() const { return tick_; }
     const auto& entities() const { return entities_; }
@@ -72,6 +75,7 @@ public:
     bool balanced() const;
 
 private:
+    World(WorldConfig config, Rng scheduler, Rng mutation);
     EntityId add_organism(std::uint32_t cell, std::uint32_t energy, EntityId parent,
                           EntityId founder, Genome genome, std::uint64_t born_at);
     std::uint32_t neighbor(std::uint32_t cell, std::uint32_t direction) const;

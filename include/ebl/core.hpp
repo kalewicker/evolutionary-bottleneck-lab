@@ -17,6 +17,11 @@ enum class Stream : std::uint64_t { initialization = 1, scheduler, mutation };
 
 class Rng {
 public:
+    struct Snapshot {
+        std::uint64_t state;
+        std::uint64_t increment;
+    };
+
     // PCG-XSH-RR 64/32 with the reference two-step initialization.
     Rng(std::uint64_t seed, std::uint64_t sequence)
         : increment_((sequence << 1U) | 1U) {
@@ -55,6 +60,16 @@ public:
     }
 
     std::uint64_t state() const { return state_; }
+    Snapshot snapshot() const { return {state_, increment_}; }
+
+    static Rng restore(Snapshot snapshot) {
+        if ((snapshot.increment & 1U) == 0) {
+            throw std::invalid_argument("invalid PCG increment");
+        }
+        Rng rng(0, snapshot.increment >> 1U);
+        rng.state_ = snapshot.state;
+        return rng;
+    }
 
 private:
     std::uint64_t state_{};

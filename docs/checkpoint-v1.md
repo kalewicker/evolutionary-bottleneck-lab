@@ -1,0 +1,30 @@
+# Checkpoint format 1
+
+A checkpoint contains VM state at a completed tick boundary. Integers are unsigned and little-endian. Fields have no padding. The final four bytes are the IEEE CRC-32 of all preceding bytes, with the same algorithm as zlib's `crc32`. The checksum detects accidental damage. Replay verification also computes SHA-256 externally.
+
+| Section | Fields in wire order |
+|---|---|
+| Header | Eight ASCII bytes `EBLSTATE`, format version u32, VM semantics version u32. Both versions are 1. |
+| Configuration | Sixteen u32 values in order: width, height, founders, quantum, max genome, max memory words, founder energy, child energy, energy cap, resource cap, influx, source stride, uptake cap, point ppm, insert ppm, delete ppm. |
+| Clock and IDs | Completed tick u64, next entity ID u64. |
+| RNG | Scheduler state and increment, then mutation state and increment. All are u64. Initialization has no live stream at a completed tick. |
+| Counters | Initial, admitted, rejected and dissipated energy. Then births, deaths, division attempts, activations, instructions, invalid edits and unaffordable edits. All are u64. |
+| Grid | Width × height cells in row-major order. Each is occupant ID u64, food u32, signal u32. Occupant zero means empty. |
+| Organisms | Count u32, then that many organism records in strictly increasing entity ID order. |
+| Trailer | CRC-32 u32. |
+
+An organism record starts with entity ID, parent ID, founder ID and birth tick, all u64. Next are cell index, energy, PC, facing and eight registers, all u32. Four variable-length arrays follow in order: memory words, return PCs, genome instructions and offspring instructions. Each array starts with a u32 count. Words and return PCs are u32. An instruction is four bytes in opcode, a, b, c order.
+
+Restore checks the versions and checksum, validates configuration and VM limits, and reconciles occupancy, population, ID allocation and the energy ledger before returning a world. The founder program has already been materialized in genome state. Build revision, campaign metadata and event history belong to the run layer.
+
+## CLI publication
+
+```sh
+build/release/ebl checkpoint --config configs/fixtures/replication.toml --out runs/parent.state
+build/release/ebl inspect --checkpoint runs/parent.state
+build/release/ebl resume --checkpoint runs/parent.state --ticks 10000 --out runs/fork.state
+```
+
+Create the output directory before invoking these commands. A fresh sibling staging directory holds the checkpoint until the file closes successfully. A hard link on the same filesystem makes the complete file visible under the requested name. Existing targets are rejected, including when two writers race. Process termination can leave staging files. Publication of this single file carries no power-loss durability guarantee.
+
+Checkpoint and resume stream cumulative per-tick metrics to stdout. Resume starts its metrics at the following tick and supports zero steps for a round trip. Stdout is outside the checkpoint commit. The campaign runner still needs to commit event and metric segments together with checkpoint references.

@@ -128,6 +128,33 @@ void check_invariants(const ebl::World& world, const ebl::WorldConfig& c) {
     }
 }
 
+void checkpoint_contract() {
+    using ebl::Op;
+    const ebl::Genome program{{Op::li, 0, 0, 20}, {Op::alloc, 0}, {Op::write, 1, 0},
+                              {Op::call, 0, 0, 3}, {Op::copy, 1}, {Op::nop}, {Op::ret}};
+    ebl::WorldConfig c;
+    c.founders = 1;
+    c.quantum = 1;
+    ebl::World initial(c, 75, program);
+    for (int tick = 0; tick < 4; ++tick) {
+        initial.step();
+    }
+    const auto& organism = initial.entities().at(1);
+    require(organism.memory.size() == 36 && organism.memory[0] == 20 &&
+            organism.stack == std::vector{4U}, "checkpoint fixture needs dynamic memory and an active call");
+    const auto bytes = initial.checkpoint();
+    auto restored = ebl::World::restore(bytes);
+    require(restored.checkpoint() == bytes, "checkpoint round trip changed bytes");
+    for (int tick = 0; tick < 3; ++tick) {
+        initial.step();
+        restored.step();
+        require(restored.checkpoint() == initial.checkpoint(), "live VM state diverged after restore");
+    }
+    require(restored.entities().at(1).offspring.size() == 1, "fixture failed to execute COPY after return");
+    require(ebl::World::restore(restored.checkpoint()).entities() == restored.entities(),
+            "checkpoint lost a partial offspring buffer");
+}
+
 void replication_contract() {
     ebl::WorldConfig c;
     c.width = c.height = 16;
@@ -223,6 +250,7 @@ int main() {
         rng_contract();
         division_contract();
         control_flow_contract();
+        checkpoint_contract();
         replication_contract();
         off_source_newborn_contract();
         arbitrary_genome_contract();

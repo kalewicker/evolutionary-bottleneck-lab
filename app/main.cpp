@@ -1,5 +1,6 @@
 #include "ebl/config.hpp"
 #include "ebl/world.hpp"
+#include "replay.hpp"
 
 #include <iostream>
 #include <stdexcept>
@@ -10,6 +11,9 @@ namespace {
 
 void usage(std::ostream& output) {
     output << "Usage: ebl {validate|fixture|calibrate} --config PATH\n";
+    output << "       ebl checkpoint --config PATH --out PATH\n"
+              "       ebl resume --checkpoint PATH --ticks N --out PATH\n"
+              "       ebl inspect --checkpoint PATH\n";
 }
 
 int run_world(const ebl::FixtureConfig& config, const ebl::Genome& founder, bool calibrate) {
@@ -85,16 +89,21 @@ int main(int argc, char** argv) {
         usage(std::cout);
         return 0;
     }
-    if (argc != 4 || std::string_view(argv[2]) != "--config") {
-        usage(std::cerr);
-        return 2;
-    }
-    const std::string_view command(argv[1]);
-    if (command != "validate" && command != "fixture" && command != "calibrate") {
-        usage(std::cerr);
-        return 2;
-    }
     try {
+        if (argc > 1) {
+            if (const auto result = replay_command(argc, argv)) {
+                return *result;
+            }
+        }
+        if (argc != 4 || std::string_view(argv[2]) != "--config") {
+            usage(std::cerr);
+            return 2;
+        }
+        const std::string_view command(argv[1]);
+        if (command != "validate" && command != "fixture" && command != "calibrate") {
+            usage(std::cerr);
+            return 2;
+        }
         const auto config = ebl::read_fixture_config(argv[3]);
         const auto founder = ebl::replication_founder(config.founder_program);
         if (founder.size() > config.world.max_genome) {

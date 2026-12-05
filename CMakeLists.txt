@@ -13,11 +13,11 @@ elseif(EBL_SANITIZERS)
     message(FATAL_ERROR "EBL_SANITIZERS requires Clang or GCC")
 endif()
 
-add_library(ebl_core src/config.cpp src/world.cpp src/founder.cpp)
+add_library(ebl_core src/config.cpp src/world.cpp src/founder.cpp src/checkpoint.cpp)
 target_include_directories(ebl_core PUBLIC include)
 target_compile_features(ebl_core PUBLIC cxx_std_20)
 
-add_executable(ebl app/main.cpp)
+add_executable(ebl app/main.cpp app/replay.cpp)
 target_link_libraries(ebl PRIVATE ebl_core)
 
 include(CTest)
@@ -29,4 +29,9 @@ if(BUILD_TESTING)
     add_test(NAME reject_duplicate_key COMMAND ebl validate --config "${CMAKE_CURRENT_SOURCE_DIR}/configs/fixtures/invalid.toml")
     set_tests_properties(reject_duplicate_key PROPERTIES WILL_FAIL TRUE)
     add_test(NAME run_replication_fixture COMMAND ebl fixture --config "${CMAKE_CURRENT_SOURCE_DIR}/configs/fixtures/replication.toml")
+    find_package(Python3 3.10 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME checkpoint_cli_replay COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_replay.py" --binary $<TARGET_FILE:ebl>)
+    endif()
 endif()

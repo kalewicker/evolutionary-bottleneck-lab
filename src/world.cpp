@@ -45,9 +45,7 @@ Instr random_instruction(Rng& rng) {
 } // namespace
 
 World::World(WorldConfig config, std::uint64_t seed, const Genome& founder)
-    : config_(config), scheduler_(Rng::derived(seed, Stream::scheduler)),
-      mutation_(Rng::derived(seed, Stream::mutation)) {
-    validate(config);
+    : World(config, Rng::derived(seed, Stream::scheduler), Rng::derived(seed, Stream::mutation)) {
     if (founder.size() < 4 || founder.size() > config.max_genome) {
         throw std::invalid_argument("founder genome outside configured length bounds");
     }
@@ -60,6 +58,11 @@ World::World(WorldConfig config, std::uint64_t seed, const Genome& founder)
         add_organism(positions[i], config.founder_energy, 0, next_id_, founder, 0);
     }
     ledger_.initial = static_cast<std::uint64_t>(config.founder_energy) * config.founders;
+}
+
+World::World(WorldConfig config, Rng scheduler, Rng mutation)
+    : config_(config), scheduler_(scheduler), mutation_(mutation) {
+    validate(config);
 }
 
 EntityId World::add_organism(std::uint32_t cell, std::uint32_t energy, EntityId parent,

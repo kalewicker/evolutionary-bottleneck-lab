@@ -1,0 +1,156 @@
+#include "replay.hpp"
+
+#include "ebl/world.hpp"
+
+#include <charconv>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <random>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <system_error>
+
+namespace {
+namespace fs = std::filesystem;
+
+ebl::World load_checkpoint(const fs::path& path) {
+    if (!fs::is_regular_file(path)) {
+        throw std::runtime_error("checkpoint must be a regular file");
+    }
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    const auto size = input.tellg();
+    // Upper bound from the VM's 512 x 512 grid and 1024-word/instruction caps.
+    constexpr std::streamoff max_size = 256 + 512LL * 512 * (16 + 96 + 64 + 3 * 4096);
+    if (size < 0 || size > max_size) {
+        throw std::runtime_error("cannot read checkpoint or size exceeds VM limits");
+    }
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+    input.seekg(0);
+    if (!input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())) ||
+        input.peek() != std::ifstream::traits_type::eof() || input.bad()) {
+        throw std::runtime_error("checkpoint could not be read at its original length");
+    }
+    return ebl::World::restore(bytes);
+}
+
+class StagingFile {
+public:
+    explicit StagingFile(const fs::path& parent) {
+        std::random_device random;
+        for (int attempt = 0; attempt < 64; ++attempt) {
+            directory_ = parent / (".ebl-checkpoint-" + std::to_string(random()) + "-" + std::to_string(random()));
+            file_ = directory_ / "state";
+            if (fs::create_directory(directory_)) {
+                return;
+            }
+        }
+        throw std::runtime_error("cannot reserve checkpoint staging directory");
+    }
+
+    StagingFile(const StagingFile&) = delete;
+    StagingFile& operator=(const StagingFile&) = delete;
+
+    ~StagingFile() {
+        std::error_code ignored;
+        fs::remove(file_, ignored);
+        fs::remove(directory_, ignored);
+    }
+
+    const fs::path& file() const { return file_; }
+
+private:
+    fs::path directory_;
+    fs::path file_;
+};
+
+void publish_checkpoint(const fs::path& path, const ebl::World& world) {
+    const auto bytes = world.checkpoint();
+    const StagingFile staging(path.parent_path());
+    std::ofstream output(staging.file(), std::ios::binary);
+    output.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    output.close();
+    if (!output) {
+        throw std::runtime_error("cannot finish writing checkpoint");
+    }
+    // A same-filesystem link publishes the completed file without replacing a prior checkpoint.
+    fs::create_hard_link(staging.file(), path);
+}
+
+void metrics_header() {
+    std::cout << "tick,live,births,deaths,division_attempts,activations,instructions,invalid_edits,"
+                 "unaffordable_edits,initial,admitted,rejected,dissipated,stored\n";
+}
+
+void metrics(const ebl::World& world) {
+    const auto& c = world.counters();
+    const auto& l = world.ledger();
+    const auto stored = world.stored_energy();
+    auto energy = l.initial;
+    ebl::checked_add(energy, l.admitted);
+    if (l.dissipated > energy || stored != energy - l.dissipated) {
+        throw std::runtime_error("energy ledger failed at tick " + std::to_string(world.tick()));
+    }
+    std::cout << world.tick() << ',' << world.entities().size() << ',' << c.births << ',' << c.deaths
+              << ',' << c.attempts << ',' << c.activations << ',' << c.instructions << ','
+              << c.invalid_edits << ',' << c.unaffordable_edits << ',' << l.initial << ','
+              << l.admitted << ',' << l.rejected << ',' << l.dissipated << ',' << stored << '\n';
+}
+
+void advance(ebl::World& world, std::uint64_t ticks, const fs::path& out) {
+    if (fs::exists(fs::symlink_status(out))) {
+        throw std::invalid_argument("output checkpoint already exists");
+    }
+    metrics_header();
+    for (std::uint64_t i = 0; i < ticks; ++i) {
+        world.step();
+        metrics(world);
+    }
+    if (!std::cout.flush()) {
+        throw std::runtime_error("cannot finish writing metrics");
+    }
+    publish_checkpoint(out, world);
+}
+
+std::uint64_t parse_ticks(std::string_view text) {
+    std::uint64_t value{};
+    const auto end = text.data() + text.size();
+    const auto result = std::from_chars(text.data(), end, value);
+    if (result.ec != std::errc{} || result.ptr != end || value > 100'000) {
+        throw std::invalid_argument("ticks must be a decimal integer in [0, 100000]");
+    }
+    return value;
+}
+
+} // namespace
+
+std::optional<int> replay_command(int argc, char** argv) {
+    const std::string_view command(argv[1]);
+    if (command == "checkpoint") {
+        if (argc != 6 || std::string_view(argv[2]) != "--config" || std::string_view(argv[4]) != "--out") {
+            throw std::invalid_argument("expected checkpoint --config PATH --out PATH");
+        }
+        const auto config = ebl::read_fixture_config(argv[3]);
+        ebl::World world(config.world, config.seed, ebl::replication_founder(config.founder_program));
+        advance(world, config.ticks, argv[5]);
+    } else if (command == "resume") {
+        if (argc != 8 || std::string_view(argv[2]) != "--checkpoint" ||
+            std::string_view(argv[4]) != "--ticks" || std::string_view(argv[6]) != "--out") {
+            throw std::invalid_argument("expected resume --checkpoint PATH --ticks N --out PATH");
+        }
+        const auto ticks = parse_ticks(argv[5]);
+        auto world = load_checkpoint(argv[3]);
+        advance(world, ticks, argv[7]);
+    } else if (command == "inspect") {
+        if (argc != 4 || std::string_view(argv[2]) != "--checkpoint") {
+            throw std::invalid_argument("expected inspect --checkpoint PATH");
+        }
+        const auto world = load_checkpoint(argv[3]);
+        metrics_header();
+        metrics(world);
+    } else {
+        return std::nullopt;
+    }
+    return 0;
+}

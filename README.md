@@ -34,3 +34,13 @@ Select `E01-001` to replay the original founder panel in a separate results dire
 
 - [VM and energy rules](docs/vm-spec.md)
 - [Implementation gates and revised experimental contracts](docs/experimental-contracts.md)
+
+## Checkpoint replay
+
+Use `checkpoint`, `inspect`, and `resume` to save a world, read its final metrics, and fork an independent continuation. Each checkpoint and resume command streams per-tick metrics as CSV. See the [format and CLI examples](docs/checkpoint-v1.md).
+
+The [E02a replay panel](docs/E02a-001-closeout.md) verified eight no-op forks over 10,000 continuation ticks each. To reproduce it with Python 3.10 or later and the Release binary:
+
+```sh
+python3 scripts/check_replay.py --full --binary build/release/ebl --out runs/E02a-001-replay
+```
