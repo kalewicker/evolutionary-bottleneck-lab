@@ -2,7 +2,7 @@
 
 ## Fixture configuration
 
-The initial reader accepts a restricted TOML schema. The top-level keys are the required `schema_version = 1` and optional `seed`, `ticks` and `founder_program` with defaults 1, 256 and 1. Founder program 1 is the original replicator. Founder program 2 alternates north and east steps while the current cell has no food, then enters the copy loop. An optional `[world]` table accepts decimal integers for the fields in [WorldConfig](../include/ebl/config.hpp). Line comments use `#`. The reader rejects unknown and duplicate keys, unsupported versions, non-decimal values and invalid bounds. This schema serves the development fixture and calibration. Campaign configuration and canonical config digests belong to the campaign runner.
+The initial reader accepts a restricted TOML schema. The top-level keys are the required `schema_version = 1` and optional `seed`, `ticks` and `founder_program` with defaults 1, 256 and 1. Founder program 1 is the original replicator. Founder program 2 alternates north and east steps while the current cell has no food, then enters the copy loop. The [processing fixture](b05-processing.md) defines founder programs 3 and 4. An optional `[world]` table accepts decimal integers for the fields in [WorldConfig](../include/ebl/config.hpp). Line comments use `#`. The reader rejects unknown and duplicate keys, unsupported versions, non-decimal values and invalid bounds. This schema serves the development fixture and calibration. Campaign configuration and canonical config digests belong to the campaign runner.
 
 ## Scheduling and accounting
 
@@ -16,7 +16,7 @@ Organism energy and R0 are interchangeable at a 1:1 rate. `ABSORB` leaves excess
 
 Instructions use an opcode and three operand bytes. Register operands use the low three bits. Its arithmetic is unsigned modulo 2³². Jumps are relative to the executing instruction and wrap correctly for either sign. CALL pushes the next PC, with a 16-frame cap. RET on an empty stack fails. New organisms start with zeroed registers and 16 memory words, an empty stack and offspring buffer, PC zero, and north facing. Directions are north, east, south, west in that order.
 
-CALL, RET and operations from READ through DIVIDE set r7 to status. When a result and status both target r7, status takes precedence. The reserved BUILD, TRANSFER and PROCESS operations consume base energy and report failure. Other undefined opcode values act as NOP. Mutation samples only opcodes 0–20.
+CALL, RET and operations from READ through DIVIDE set r7 to status. When a result and status both target r7, status takes precedence. BUILD and TRANSFER consume base energy and report failure. PROCESS uses the optional [processing rules](b05-processing.md) and reports failure when processing is disabled. Other undefined opcode values act as NOP. Mutation samples opcodes 0–20 and adds PROCESS in processing worlds.
 
 For SENSE, operand b is 0 for the current cell and 1–4 for north, east, south and west. Operand c selects food (0), occupancy (1), signal (2), own energy (3) or own genome length (4). The last two channels require b=0. Invalid queries return zero with failure status. ABSORB and EMIT accept channel zero. EMIT creates signal at one extra energy per unit and fails if the complete deposit would exceed cell capacity or energy. MOVE costs two additional energy on success. ALLOC costs one energy per new word. COPY costs one additional energy per instruction appended.
 

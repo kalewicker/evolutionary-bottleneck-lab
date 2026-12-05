@@ -25,6 +25,9 @@ if(BUILD_TESTING)
     add_executable(ebl_tests tests/world_tests.cpp)
     target_link_libraries(ebl_tests PRIVATE ebl_core)
     add_test(NAME ebl_core_contracts COMMAND ebl_tests)
+    add_executable(ebl_b05_fixture tests/b05_fixture.cpp)
+    target_link_libraries(ebl_b05_fixture PRIVATE ebl_core)
+    add_test(NAME b05_processing_controls COMMAND ebl_b05_fixture)
     add_test(NAME validate_fixture COMMAND ebl validate --config "${CMAKE_CURRENT_SOURCE_DIR}/configs/fixtures/replication.toml")
     add_test(NAME reject_duplicate_key COMMAND ebl validate --config "${CMAKE_CURRENT_SOURCE_DIR}/configs/fixtures/invalid.toml")
     set_tests_properties(reject_duplicate_key PROPERTIES WILL_FAIL TRUE)
@@ -49,5 +52,8 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_b01_endpoints.py" --binary $<TARGET_FILE:ebl>)
         add_test(NAME e04_fork_report COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_e04_b01.py" --binary $<TARGET_FILE:ebl>)
+        add_test(NAME b05_processing_replay COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_b05_processing.py"
+            --binary $<TARGET_FILE:ebl> --fixture $<TARGET_FILE:ebl_b05_fixture>)
     endif()
 endif()

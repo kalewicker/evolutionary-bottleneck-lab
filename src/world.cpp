@@ -38,16 +38,25 @@ bool roll(Rng& rng, std::uint32_t ppm) {
 
 } // namespace
 
-Instr random_instruction(Rng& rng) {
-    const auto op = static_cast<Op>(rng.bounded(21));
+Instr random_instruction(Rng& rng, bool processing) {
+    const auto selected = rng.bounded(processing ? 22U : 21U);
+    const auto op = selected == 21 ? Op::process : static_cast<Op>(selected);
     const auto operand = [&] { return static_cast<std::uint8_t>(rng.bounded(256)); };
     return {op, operand(), operand(), operand()};
 }
 
 World::World(WorldConfig config, std::uint64_t seed, const Genome& founder)
+    : World(config, seed, std::span<const Genome>(&founder, 1)) {}
+
+World::World(WorldConfig config, std::uint64_t seed, std::span<const Genome> founders)
     : World(config, Rng::derived(seed, Stream::scheduler), Rng::derived(seed, Stream::mutation)) {
-    if (founder.size() < 4 || founder.size() > config.max_genome) {
-        throw std::invalid_argument("founder genome outside configured length bounds");
+    if (founders.size() != 1 && founders.size() != config.founders) {
+        throw std::invalid_argument("provide one genome or one genome per founder");
+    }
+    for (const auto& genome : founders) {
+        if (genome.size() < 4 || genome.size() > config.max_genome) {
+            throw std::invalid_argument("founder genome outside configured length bounds");
+        }
     }
     auto rng = Rng::derived(seed, Stream::initialization);
     cells_.resize(config.width * config.height);
@@ -55,7 +64,7 @@ World::World(WorldConfig config, std::uint64_t seed, const Genome& founder)
     std::iota(positions.begin(), positions.end(), 0U);
     shuffle(positions, rng);
     for (std::uint32_t i = 0; i < config.founders; ++i) {
-        add_organism(positions[i], config.founder_energy, 0, next_id_, founder, 0);
+        add_organism(positions[i], config.founder_energy, 0, next_id_, founders[founders.size() == 1 ? 0 : i], 0);
     }
     ledger_.initial = static_cast<std::uint64_t>(config.founder_energy) * config.founders;
 }
@@ -117,6 +126,33 @@ void World::die(EntityId id, std::vector<LifecycleEvent>* events) {
     checked_add(counters_.deaths, 1);
 }
 
+std::uint32_t World::renew(std::uint32_t& stock, std::uint32_t offered) {
+    const auto admitted = std::min(offered, config_.resource_cap - stock);
+    checked_add(ledger_.admitted, admitted);
+    checked_add(ledger_.rejected, offered - admitted);
+    stock += admitted;
+    return admitted;
+}
+
+bool World::process(Cell& cell, std::uint8_t recipe, std::uint32_t requested) {
+    if (!config_.processing_enabled || (recipe != 1 && recipe != 2)) {
+        return false;
+    }
+    const bool first = recipe == 1;
+    auto& input = first ? cell.r1 : cell.r2;
+    auto& output = first ? cell.r2 : cell.food;
+    auto& counter = first ? processing_.stage_one_batches : processing_.stage_two_batches;
+    const auto consumed = first ? 4U : 3U;
+    const auto produced = consumed - 1;
+    const auto batches = std::min({requested, 16U, input / consumed,
+                                   (config_.resource_cap - output) / produced});
+    checked_add(counter, batches);
+    checked_add(ledger_.dissipated, batches);
+    input -= batches * consumed;
+    output += batches * produced;
+    return batches > 0;
+}
+
 void World::step(std::vector<LifecycleEvent>* events) {
     if (tick_ == std::numeric_limits<std::uint64_t>::max()) {
         throw std::overflow_error("tick counter exhausted");
@@ -125,10 +161,14 @@ void World::step(std::vector<LifecycleEvent>* events) {
         auto& cell = cells_[i];
         if (i % config_.width % config_.source_stride == 0 &&
             i / config_.width % config_.source_stride == 0) {
-            const auto added = std::min(config_.influx, config_.resource_cap - cell.food);
-            checked_add(ledger_.admitted, added);
-            checked_add(ledger_.rejected, config_.influx - added);
-            cell.food += added;
+            const auto added = renew(cell.food, config_.influx);
+            if (config_.processing_enabled) {
+                const auto raw = renew(cell.r1, config_.influx_r1);
+                checked_add(processing_.admitted_r0, added);
+                checked_add(processing_.rejected_r0, config_.influx - added);
+                checked_add(processing_.admitted_r1, raw);
+                checked_add(processing_.rejected_r1, config_.influx_r1 - raw);
+            }
         }
         if (cell.signal > 0) {
             --cell.signal;
@@ -174,7 +214,7 @@ MutationResult mutate_offspring(Genome& genome, const WorldConfig& config, Inser
     for (auto& instruction : genome) {
         if (roll(rng, config.point_ppm)) {
             ++result.attempts;
-            instruction = random_instruction(rng);
+            instruction = random_instruction(rng, config.processing_enabled != 0);
         }
     }
     if (roll(rng, config.insert_ppm)) {
@@ -182,7 +222,7 @@ MutationResult mutate_offspring(Genome& genome, const WorldConfig& config, Inser
         const auto before = static_cast<std::uint32_t>(genome.size());
         if (policy == InsertionPolicy::ordinary) {
             const auto pos = rng.bounded(before + 1);
-            genome.insert(genome.begin() + pos, random_instruction(rng));
+            genome.insert(genome.begin() + pos, random_instruction(rng, config.processing_enabled != 0));
         } else {
             const auto length = 2 + rng.bounded(std::min(8U, before) - 1);
             const auto gap = rng.bounded(before + 1);
@@ -194,7 +234,7 @@ MutationResult mutate_offspring(Genome& genome, const WorldConfig& config, Inser
                 payload.assign(genome.begin() + source, genome.begin() + source + length);
             } else {
                 for (std::uint32_t i = 0; i < length; ++i) {
-                    payload.push_back(random_instruction(words));
+                    payload.push_back(random_instruction(words, config.processing_enabled != 0));
                 }
             }
             genome.insert(genome.begin() + gap, payload.begin(), payload.end());
@@ -344,6 +384,8 @@ void World::execute(EntityId id, Organism& organism, std::vector<LifecycleEvent>
                     case 2: output = observed.signal; break;
                     case 3: output = organism.energy; valid = instruction.b == 0; break;
                     case 4: output = length; valid = instruction.b == 0; break;
+                    case 5: output = observed.r1; valid = config_.processing_enabled != 0; break;
+                    case 6: output = observed.r2; valid = config_.processing_enabled != 0; break;
                     default: valid = false; break;
                 }
             }
@@ -370,6 +412,9 @@ void World::execute(EntityId id, Organism& organism, std::vector<LifecycleEvent>
                                           config_.energy_cap - organism.energy});
             const bool absorbed = b == 0 && amount > 0;
             if (absorbed) {
+                if (config_.processing_enabled) {
+                    checked_add(processing_.absorbed_r0, amount);
+                }
                 cell.food -= amount;
                 organism.energy += amount;
             }
@@ -395,9 +440,9 @@ void World::execute(EntityId id, Organism& organism, std::vector<LifecycleEvent>
             break;
         }
         case Op::divide: status(divide(id, organism, events)); break;
+        case Op::process: status(process(cell, instruction.c, a)); break;
         case Op::build:
-        case Op::transfer:
-        case Op::process: status(false); break;
+        case Op::transfer: status(false); break;
         default: break; // Undefined opcode is NOP.
     }
 }
@@ -406,6 +451,10 @@ std::uint64_t World::stored_energy() const {
     std::uint64_t total{};
     for (const auto& cell : cells_) {
         checked_add(total, cell.food);
+        if (config_.processing_enabled) {
+            checked_add(total, cell.r1);
+            checked_add(total, cell.r2);
+        }
     }
     for (const auto& [id, organism] : entities_) {
         checked_add(total, organism.energy);
@@ -418,7 +467,32 @@ bool World::balanced() const {
     checked_add(supplied, ledger_.admitted);
     auto accounted = stored_energy();
     checked_add(accounted, ledger_.dissipated);
-    return supplied == accounted;
+    return supplied == accounted && (!config_.processing_enabled || processing_balanced());
+}
+
+bool World::processing_balanced() const {
+    const auto& p = processing_;
+    if (p.admitted_r0 > ledger_.admitted || ledger_.admitted - p.admitted_r0 != p.admitted_r1 ||
+        p.rejected_r0 > ledger_.rejected || ledger_.rejected - p.rejected_r0 != p.rejected_r1 ||
+        p.stage_two_batches > p.stage_one_batches) {
+        return false;
+    }
+    std::uint64_t stored_r0 = 0, stored_r1 = 0, stored_r2 = 0;
+    for (const auto& cell : cells_) {
+        stored_r0 += cell.food;
+        stored_r1 += cell.r1;
+        stored_r2 += cell.r2;
+    }
+    if (stored_r1 > p.admitted_r1) {
+        return false;
+    }
+    const auto converted_r1 = p.admitted_r1 - stored_r1;
+    if (converted_r1 % 4 != 0 || converted_r1 / 4 != p.stage_one_batches ||
+        stored_r2 != 3 * (p.stage_one_batches - p.stage_two_batches)) {
+        return false;
+    }
+    const auto r0_supply = p.admitted_r0 + 2 * p.stage_two_batches;
+    return stored_r0 <= r0_supply && r0_supply - stored_r0 == p.absorbed_r0;
 }
 
 } // namespace ebl

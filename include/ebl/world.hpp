@@ -28,7 +28,7 @@ struct Instr {
 
 using Genome = std::vector<Instr>;
 Genome replication_founder(FounderProgram program = FounderProgram::original);
-Instr random_instruction(Rng& rng);
+Instr random_instruction(Rng& rng, bool processing = false);
 
 struct Organism {
     EntityId parent{};
@@ -46,12 +46,19 @@ struct Organism {
 struct Cell {
     EntityId occupant{};
     std::uint32_t food{}, signal{};
+    std::uint32_t r1{}, r2{};
     bool operator==(const Cell&) const = default;
 };
 
 struct Ledger {
     std::uint64_t initial{}, admitted{}, rejected{}, dissipated{};
     bool operator==(const Ledger&) const = default;
+};
+
+struct ProcessingLedger {
+    std::uint64_t admitted_r0{}, rejected_r0{}, admitted_r1{}, rejected_r1{};
+    std::uint64_t stage_one_batches{}, stage_two_batches{}, absorbed_r0{};
+    bool operator==(const ProcessingLedger&) const = default;
 };
 
 struct Counters {
@@ -94,6 +101,7 @@ struct LifecycleEvent {
 class World {
 public:
     World(WorldConfig config, std::uint64_t seed, const Genome& founder);
+    World(WorldConfig config, std::uint64_t seed, std::span<const Genome> founders);
     void step(std::vector<LifecycleEvent>* events = nullptr);
     std::vector<std::uint8_t> checkpoint() const;
     static World restore(std::span<const std::uint8_t> bytes);
@@ -105,6 +113,7 @@ public:
     const auto& config() const { return config_; }
     const auto& cells() const { return cells_; }
     const Ledger& ledger() const { return ledger_; }
+    const ProcessingLedger& processing() const { return processing_; }
     const Counters& counters() const { return counters_; }
     std::uint64_t mutation_state() const { return mutation_.state(); }
     std::uint64_t stored_energy() const;
@@ -116,6 +125,9 @@ private:
                           EntityId founder, Genome genome, std::uint64_t born_at);
     std::uint32_t neighbor(std::uint32_t cell, std::uint32_t direction) const;
     bool pay(Organism& organism, std::uint32_t cost);
+    std::uint32_t renew(std::uint32_t& stock, std::uint32_t offered);
+    bool process(Cell& cell, std::uint8_t recipe, std::uint32_t requested);
+    bool processing_balanced() const;
     void die(EntityId id, std::vector<LifecycleEvent>* events);
     void execute(EntityId id, Organism& organism, std::vector<LifecycleEvent>* events);
     bool divide(EntityId id, Organism& parent, std::vector<LifecycleEvent>* events);
@@ -127,6 +139,7 @@ private:
     EntityId next_id_{1};
     std::uint64_t tick_{};
     Ledger ledger_;
+    ProcessingLedger processing_;
     Counters counters_;
     InsertionPolicy insertion_policy_{InsertionPolicy::ordinary};
 };

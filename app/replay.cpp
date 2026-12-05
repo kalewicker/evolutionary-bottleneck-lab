@@ -24,7 +24,7 @@ ebl::World load_checkpoint(const fs::path& path) {
     std::ifstream input(path, std::ios::binary | std::ios::ate);
     const auto size = input.tellg();
     // Upper bound from the VM's 512 x 512 grid and 1024-word/instruction caps.
-    constexpr std::streamoff max_size = 256 + 512LL * 512 * (16 + 96 + 64 + 3 * 4096);
+    constexpr std::streamoff max_size = 320 + 512LL * 512 * (24 + 96 + 64 + 3 * 4096);
     if (size < 0 || size > max_size) {
         throw std::runtime_error("cannot read checkpoint or size exceeds VM limits");
     }
@@ -91,7 +91,8 @@ void metrics(const ebl::World& world) {
     const auto stored = world.stored_energy();
     auto energy = l.initial;
     ebl::checked_add(energy, l.admitted);
-    if (l.dissipated > energy || stored != energy - l.dissipated) {
+    if (l.dissipated > energy || stored != energy - l.dissipated ||
+        (world.config().processing_enabled && !world.balanced())) {
         throw std::runtime_error("energy ledger failed at tick " + std::to_string(world.tick()));
     }
     std::cout << world.tick() << ',' << world.entities().size() << ',' << c.births << ',' << c.deaths
@@ -215,6 +216,9 @@ void probe(int argc, char** argv) {
         throw std::invalid_argument(error);
     }
     const auto world = load_checkpoint(argv[3]);
+    if (world.config().processing_enabled) {
+        throw std::invalid_argument("B01 probe requires a pre-processing checkpoint");
+    }
     const auto found = world.entities().find(id);
     if (found == world.entities().end()) {
         throw std::invalid_argument("entity is absent from checkpoint");
@@ -237,6 +241,9 @@ void population_probe(int argc, char** argv, bool endpoint) {
         throw std::invalid_argument("expected entities in [1, 256] and draws in [1, 1024]");
     }
     const auto world = load_checkpoint(argv[3]);
+    if (world.config().processing_enabled) {
+        throw std::invalid_argument("B01 probe requires a pre-processing checkpoint");
+    }
     auto print = endpoint ? print_b01_endpoint : print_population_b01;
     print(world, static_cast<std::uint32_t>(entities), static_cast<std::uint32_t>(edits), seed);
 }

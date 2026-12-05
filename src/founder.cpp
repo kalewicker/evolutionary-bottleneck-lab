@@ -18,6 +18,14 @@ Genome replication_founder(FounderProgram program) {
         branches.emplace_back(code.size(), destination);
         add(op, reg);
     };
+    const auto feed = [&] {
+        if (program == FounderProgram::processor || program == FounderProgram::processing_sham) {
+            const auto op = program == FounderProgram::processor ? Op::process : Op::nop;
+            add(op, 0, 0, 1);
+            add(op, 0, 0, 2);
+        }
+        add(Op::absorb, 0, 1);
+    };
 
     add(Op::li, 0, 0, 32);
     add(Op::li, 4, 0, 1);
@@ -36,7 +44,7 @@ Genome replication_founder(FounderProgram program) {
     label("reset");
     add(Op::li, 2);
     label("copy_loop");
-    add(Op::absorb, 0, 1);
+    feed();
     add(Op::copy, 2);
     branch(Op::jnz, "advance_index", 7);
     branch(Op::jmp, "copy_loop");
@@ -46,7 +54,7 @@ Genome replication_founder(FounderProgram program) {
     branch(Op::jnz, "divide", 5);
     branch(Op::jmp, "copy_loop");
     label("divide");
-    add(Op::absorb, 0, 1);
+    feed();
     add(Op::divide);
     branch(Op::jnz, program == FounderProgram::foraging ? "seek" : "reset", 7);
     add(Op::add, 6, 6, 4);

@@ -24,6 +24,8 @@ Before committing to the pilot schedule, benchmark an entire fork-to-report run.
 
 ## B05 processing
 
+E04 left the duplication benefit uncertain at the pilot scale. E05 was deferred while [B05a-001](B05a-001-closeout.md) verified the batched processing path and matched competition controls.
+
 Specify recipe batching and test the full path through uptake, conversion and reproduction. The draft one-batch R1 → R2 → R0 chain yields two R0 for two PROCESS instructions and an ABSORB. At one energy per instruction that cycle consumes at least one more energy than it yields. Select a calibrated recipe schedule only after a functional processor has an advantage over a cost-matched, processing-disabled version under the processing schedule. Include direct-food competition as a reference. Freeze the offered resource schedule and the direct-food sham before branching. Report admitted potential energy, saturation and realized intake as measured outcomes.
 
 ## B09 retention

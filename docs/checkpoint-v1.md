@@ -32,3 +32,7 @@ Checkpoint and resume stream cumulative per-tick metrics to stdout. Resume start
 ## Treatment extension
 
 Treated worlds use checkpoint format 2 with VM version 1. Fields through the organism records retain their format-1 layout. A u32 insertion policy follows the last organism record and precedes the CRC-32. Its value is 1 for random block insertion or 2 for duplication. The checksum includes that field. Ordinary worlds retain the original format-1 bytes.
+
+## Processing extension
+
+Format 3 retains the magic, VM version 1 and existing world configuration fields. Immediately after the 16 base configuration fields it adds the u32 R1 offer per source per tick. Processing is enabled by the format. Seven u64 counters follow the ordinary counters, in order: admitted R0, rejected R0, admitted R1, rejected R1, stage-one batches, stage-two batches, and absorbed R0. Each cell record appends u32 R1 and u32 R2 stocks after signal. Organism records retain their original layout. The final pre-CRC u32 is the insertion policy, including 0 for ordinary mutation.

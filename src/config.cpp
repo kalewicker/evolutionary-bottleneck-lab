@@ -29,6 +29,9 @@ void validate(const WorldConfig& c) {
     if (c.point_ppm > 1'000'000 || c.insert_ppm > 1'000'000 || c.delete_ppm > 1'000'000) {
         throw std::invalid_argument("mutation probability exceeds 1000000 ppm");
     }
+    if (c.processing_enabled > 1 || (c.processing_enabled == 0 && c.influx_r1 != 0)) {
+        throw std::invalid_argument("R1 influx requires processing_enabled=1");
+    }
 }
 
 namespace {
@@ -42,6 +45,7 @@ constexpr std::pair<const char*, std::uint32_t WorldConfig::*> fields[] = {
     {"influx", &WorldConfig::influx}, {"source_stride", &WorldConfig::source_stride},
     {"uptake_cap", &WorldConfig::uptake_cap}, {"point_ppm", &WorldConfig::point_ppm},
     {"insert_ppm", &WorldConfig::insert_ppm}, {"delete_ppm", &WorldConfig::delete_ppm},
+    {"processing_enabled", &WorldConfig::processing_enabled}, {"influx_r1", &WorldConfig::influx_r1},
 };
 
 std::string_view trim(std::string_view input) {
@@ -109,7 +113,7 @@ FixtureConfig read_fixture_config(const std::filesystem::path& path) {
             config.seed = number;
         } else if (key == "ticks") {
             config.ticks = number;
-        } else if (key == "founder_program" && (number == 1 || number == 2)) {
+        } else if (key == "founder_program" && number >= 1 && number <= 4) {
             config.founder_program = static_cast<FounderProgram>(number);
         } else {
             fail("unknown key or unsupported schema version");

@@ -5,7 +5,7 @@
 
 namespace ebl {
 
-enum class FounderProgram : std::uint8_t { original = 1, foraging = 2 };
+enum class FounderProgram : std::uint8_t { original = 1, foraging = 2, processor = 3, processing_sham = 4 };
 
 struct WorldConfig {
     std::uint32_t width = 32;
@@ -24,6 +24,8 @@ struct WorldConfig {
     std::uint32_t point_ppm = 0;
     std::uint32_t insert_ppm = 0;
     std::uint32_t delete_ppm = 0;
+    std::uint32_t processing_enabled = 0;
+    std::uint32_t influx_r1 = 0;
     bool operator==(const WorldConfig&) const = default;
 };
 
