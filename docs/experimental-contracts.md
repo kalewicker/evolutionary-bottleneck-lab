@@ -12,7 +12,7 @@ Store the canonical future-affecting state, including both simulation RNG stream
 
 ## B01 accessibility
 
-[B01a-001](B01a-001-closeout.md) verified the finite one-edit controls and the read-only checkpoint probe. A calibrated population assay and a preregistered mutation challenge are the next steps before E03.
+[B01a-001](B01a-001-closeout.md) verified the finite one-edit controls and the read-only checkpoint probe. [B01b-001](B01b-001-closeout.md) calibrated the population assay under the stratified one-edit challenge. E03 requires a registered baseline panel and a population-level novelty and persistence rule.
 
 Before E04, validate the detector using an enumerable one-edit neighborhood containing a viable mutant with a retained parental capability and a new verified capability. Include a catalogue-exhaustion fixture where the parent already expresses every enabled sentinel. Report catalogue headroom, candidate counts, viability, parental-function retention and gain separately. Require evidence of destructive edits and sustained reproduction before diagnosing destructive variation. An exhausted catalogue or inadequate probe resolution leaves eligibility unresolved.
 

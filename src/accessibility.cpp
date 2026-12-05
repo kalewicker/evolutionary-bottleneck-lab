@@ -91,6 +91,58 @@ Assessment assess(const Genome& parent) {
     return result;
 }
 
+SampledAssessment sample_edits(const Genome& parent, std::uint32_t per_operator, Rng& rng) {
+    SampledAssessment result{phenotype(parent), {}};
+    result.edits.reserve(3 * per_operator);
+    const auto size = static_cast<std::uint32_t>(parent.size());
+    for (const auto kind : {EditKind::substitution, EditKind::insertion, EditKind::deletion}) {
+        for (std::uint32_t attempt = 0; attempt < per_operator; ++attempt) {
+            SampledEdit edit{kind, {}, {}, {}};
+            if ((kind == EditKind::insertion && size == 1024) ||
+                (kind == EditKind::deletion && size == 4)) {
+                result.edits.push_back(edit);
+                continue;
+            }
+            const auto site = rng.bounded(size + (kind == EditKind::insertion ? 1U : 0U));
+            edit.site = site;
+            auto mutant = parent;
+            switch (kind) {
+                case EditKind::substitution:
+                    do {
+                        edit.word = random_instruction(rng);
+                    } while (*edit.word == parent[site]);
+                    mutant[site] = *edit.word;
+                    break;
+                case EditKind::insertion:
+                    edit.word = random_instruction(rng);
+                    mutant.insert(mutant.begin() + site, *edit.word);
+                    break;
+                case EditKind::deletion:
+                    mutant.erase(mutant.begin() + site);
+                    break;
+            }
+            edit.phenotype = phenotype(mutant);
+            result.edits.push_back(std::move(edit));
+        }
+    }
+    return result;
+}
+
+std::vector<EntityId> sample_entities(const World& world, std::uint32_t count, Rng& rng) {
+    std::vector<EntityId> ids;
+    ids.reserve(world.entities().size());
+    for (const auto& entry : world.entities()) {
+        ids.push_back(entry.first);
+    }
+    count = std::min(count, static_cast<std::uint32_t>(ids.size()));
+    for (std::uint32_t i = 0; i < count; ++i) {
+        const auto selected = i + rng.bounded(static_cast<std::uint32_t>(ids.size()) - i);
+        std::swap(ids[i], ids[selected]);
+    }
+    ids.resize(count);
+    return ids;
+}
+
 Genome fixture_genome(bool exhausted) {
     Genome genome{{Op::li, 4, 0, 1}, exhausted ? challenge_words[1] : challenge_words[0]};
     const auto founder = replication_founder();

@@ -1,3 +1,4 @@
+#include "ebl/accessibility.hpp"
 #include "ebl/world.hpp"
 
 #include <array>
@@ -243,6 +244,21 @@ void arbitrary_genome_contract() {
     }
 }
 
+void challenge_bounds_contract() {
+    for (const auto length : {4U, 1024U}) {
+        const ebl::Genome genome(length, {ebl::Op::nop});
+        auto rng = ebl::Rng::derived(23, ebl::Stream::probe_edits);
+        const auto report = ebl::b01::sample_edits(genome, 2, rng);
+        require(report.edits.size() == 6, "structural bounds removed scheduled attempts");
+        for (const auto& edit : report.edits) {
+            const bool invalid = (length == 4 && edit.kind == ebl::b01::EditKind::deletion) ||
+                                 (length == 1024 && edit.kind == ebl::b01::EditKind::insertion);
+            require(edit.site.has_value() == !invalid && edit.phenotype.has_value() == !invalid,
+                    "structural bounds did not match the sampled outcome");
+        }
+    }
+}
+
 } // namespace
 
 int main() {
@@ -253,6 +269,7 @@ int main() {
         checkpoint_contract();
         replication_contract();
         off_source_newborn_contract();
+        challenge_bounds_contract();
         arbitrary_genome_contract();
         std::cout << "World contracts passed\n";
     } catch (const std::exception& error) {

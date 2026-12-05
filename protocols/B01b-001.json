@@ -1,0 +1,19 @@
+{
+  "id": "B01b-001",
+  "world_seeds": [52001, 52002, 52003, 52004],
+  "checkpoint_ticks": [256, 512, 768, 1024],
+  "entities": 16,
+  "edits_per_operator": 16,
+  "probe_seed_base": 53000000,
+  "probe_timeout_seconds": 60,
+  "world": {
+    "width": 32,
+    "height": 32,
+    "founders": 16,
+    "source_stride": 2,
+    "influx": 8,
+    "point_ppm": 5000,
+    "insert_ppm": 50000,
+    "delete_ppm": 50000
+  }
+}

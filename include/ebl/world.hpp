@@ -27,6 +27,7 @@ struct Instr {
 
 using Genome = std::vector<Instr>;
 Genome replication_founder(FounderProgram program = FounderProgram::original);
+Instr random_instruction(Rng& rng);
 
 struct Organism {
     EntityId parent{};

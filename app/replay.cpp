@@ -152,12 +152,21 @@ void advance(ebl::World& world, std::uint64_t ticks, const fs::path& out,
     publish_checkpoint(out, world);
 }
 
-std::uint64_t parse_ticks(std::string_view text) {
+std::uint64_t decimal(std::string_view text, const char* error) {
     std::uint64_t value{};
     const auto end = text.data() + text.size();
     const auto result = std::from_chars(text.data(), end, value);
-    if (result.ec != std::errc{} || result.ptr != end || value > 100'000) {
-        throw std::invalid_argument("ticks must be a decimal integer in [0, 100000]");
+    if (result.ec != std::errc{} || result.ptr != end) {
+        throw std::invalid_argument(error);
+    }
+    return value;
+}
+
+std::uint64_t parse_ticks(std::string_view text) {
+    constexpr auto error = "ticks must be a decimal integer in [0, 100000]";
+    const auto value = decimal(text, error);
+    if (value > 100'000) {
+        throw std::invalid_argument(error);
     }
     return value;
 }
@@ -185,12 +194,10 @@ void probe(int argc, char** argv) {
         std::string_view(argv[4]) != "--entity") {
         throw std::invalid_argument("expected b01-probe --checkpoint PATH --entity ID");
     }
-    const std::string_view id_text(argv[5]);
-    ebl::EntityId id{};
-    const auto end = id_text.data() + id_text.size();
-    const auto parsed = std::from_chars(id_text.data(), end, id);
-    if (parsed.ec != std::errc{} || parsed.ptr != end || id == 0) {
-        throw std::invalid_argument("expected a positive decimal entity ID");
+    constexpr auto error = "expected a positive decimal entity ID";
+    const auto id = decimal(argv[5], error);
+    if (id == 0) {
+        throw std::invalid_argument(error);
     }
     const auto world = load_checkpoint(argv[3]);
     const auto found = world.entities().find(id);
@@ -198,6 +205,24 @@ void probe(int argc, char** argv) {
         throw std::invalid_argument("entity is absent from checkpoint");
     }
     print_b01(found->second.genome, world.tick(), id);
+}
+
+void population_probe(int argc, char** argv) {
+    if (argc != 10 || std::string_view(argv[2]) != "--checkpoint" ||
+        std::string_view(argv[4]) != "--entities" || std::string_view(argv[6]) != "--edits-per-operator" ||
+        std::string_view(argv[8]) != "--seed") {
+        throw std::invalid_argument("expected b01-population --checkpoint PATH --entities N "
+                                    "--edits-per-operator N --seed N");
+    }
+    const auto entities = decimal(argv[5], "expected an integer entity count");
+    const auto edits = decimal(argv[7], "expected an integer edit count");
+    const auto seed = decimal(argv[9], "expected an integer seed");
+    if (entities == 0 || entities > 256 || edits == 0 || edits > 1024) {
+        throw std::invalid_argument("expected entities in [1, 256] and edits per operator in [1, 1024]");
+    }
+    const auto world = load_checkpoint(argv[3]);
+    print_population_b01(world, static_cast<std::uint32_t>(entities),
+                         static_cast<std::uint32_t>(edits), seed);
 }
 
 } // namespace
@@ -234,6 +259,8 @@ std::optional<int> replay_command(int argc, char** argv) {
         metrics(world);
     } else if (command == "b01-probe") {
         probe(argc, argv);
+    } else if (command == "b01-population") {
+        population_probe(argc, argv);
     } else {
         return std::nullopt;
     }

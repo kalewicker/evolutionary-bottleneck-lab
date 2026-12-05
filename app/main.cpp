@@ -15,7 +15,8 @@ void usage(std::ostream& output) {
               "       ebl resume --checkpoint PATH --ticks N --out PATH [--events PATH]\n"
               "       ebl inspect --checkpoint PATH\n"
               "       ebl b01-probe --fixture {accessible|exhausted}\n"
-              "       ebl b01-probe --checkpoint PATH --entity ID\n";
+              "       ebl b01-probe --checkpoint PATH --entity ID\n"
+              "       ebl b01-population --checkpoint PATH --entities N --edits-per-operator N --seed N\n";
 }
 
 int run_world(const ebl::FixtureConfig& config, const ebl::Genome& founder, bool calibrate) {

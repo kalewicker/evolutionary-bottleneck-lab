@@ -36,13 +36,13 @@ bool roll(Rng& rng, std::uint32_t ppm) {
     return ppm > 0 && rng.bounded(1'000'000) < ppm;
 }
 
+} // namespace
+
 Instr random_instruction(Rng& rng) {
     const auto op = static_cast<Op>(rng.bounded(21));
     const auto operand = [&] { return static_cast<std::uint8_t>(rng.bounded(256)); };
     return {op, operand(), operand(), operand()};
 }
-
-} // namespace
 
 World::World(WorldConfig config, std::uint64_t seed, const Genome& founder)
     : World(config, Rng::derived(seed, Stream::scheduler), Rng::derived(seed, Stream::mutation)) {

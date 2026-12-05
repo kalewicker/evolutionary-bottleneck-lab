@@ -39,5 +39,7 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_branch_ancestry.py" --binary $<TARGET_FILE:ebl>)
         add_test(NAME b01_accessibility COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_b01_accessibility.py" --binary $<TARGET_FILE:ebl>)
+        add_test(NAME b01_population COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_b01_population.py" --binary $<TARGET_FILE:ebl>)
     endif()
 endif()

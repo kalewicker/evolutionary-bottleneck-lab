@@ -27,3 +27,17 @@ Kernel `explicit-words-v1` replaces each instruction in turn with canonical NOP,
 Headroom is the number of catalogue entries missing from the parent. The denominator for `J_1` is the number of tested candidates. Its numerator is the count that are viable, retain every capability of the parent, and exhibit at least one new catalogue entry. Viability, viable retention and viable gain are also reported independently. A viable parent already scoring on both sentinels is labelled `catalogue_exhausted`, even if many edits are viable. A viable parent with headroom and zero qualifying gains is labelled `no_retained_gain_observed` for this inventory.
 
 The explicit replacements are an engineered test kernel. E03 eligibility needs a calibrated population sample, a broader preregistered mutation challenge and time windows that can distinguish sustained reproductive stagnation from limited detector coverage. Treatment assignment and native-kernel comparisons belong to the subsequent intervention work.
+
+## Population calibration
+
+```sh
+build/release/ebl b01-population --checkpoint runs/parent.state \
+  --entities 16 --edits-per-operator 16 --seed 53000256
+python3 -B scripts/calibrate_b01.py --binary build/release/ebl --out runs/B01b-001-replay
+```
+
+The population command samples living entity IDs without replacement, with equal inclusion probability and separate probe RNG streams for entity and edit draws. Smaller populations contribute every living entity. Extinct checkpoints contribute zero attempts. One JSON record contains the sampled IDs, genomes, parent trials, and all edit attempts and trial observations.
+
+Kernel `stratified-one-edit-v1` makes the requested number of independent attempts for each of substitution, insertion and deletion. Positions are uniform over the original instruction indices or the insertion gaps. Replacement words use the VM's opcode and operand generator, with unchanged substitutions redrawn. Each attempted edit starts from the untouched parent. Length-limited attempts remain in the denominator and carry null outcomes. The equal operator weights define the challenge distribution. The simulation's native birth process uses its own mutation probabilities.
+
+The [B01b calibration](B01b-001-closeout.md) reports the per-attempt retained-gain fraction within sampled viable parents with headroom, along with catalogue coverage and the counts excluded from that conditional fraction.

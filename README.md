@@ -52,3 +52,5 @@ The [segment runner](docs/segment-commits.md) publishes checkpoints, lifecycle e
 ## B01 accessibility
 
 The [one-edit probe](docs/b01-accessibility.md) evaluates food uptake, signal emission and faithful reproduction on authored controls or a selected checkpoint entity. The [B01a report](docs/B01a-001-closeout.md) documents the retained-gain and catalogue-exhaustion checks.
+
+The [population calibration](docs/B01b-001-closeout.md) verified the broader one-edit challenge on four baseline worlds and kept population eligibility pending a registered E03 rule.
