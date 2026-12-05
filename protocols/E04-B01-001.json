@@ -1,0 +1,77 @@
+{
+  "id": "E04-B01-001",
+  "ancestor_registration": "E03-B01-002",
+  "ancestor_decisions_sha256": "eea51a708096014e6002a6ee9019d539b394e3b291b77be1d1e2be311b9c5d42",
+  "worker_sha256": "cfcd3296aee46c47bbb45a5bbc351a0448f013464ffc64dedc8531f63c05d48a",
+  "setting": "half",
+  "cohort": [
+    {
+      "seed": 56003,
+      "checkpoint": "half-56003/trajectory/segments/attempt-s1ulm2_f/checkpoint.state",
+      "checkpoint_sha256": "08b78ded2ef6e1263646dc132629a2cab5283a1c69b254f1bdc2e793e4dd85b5",
+      "commit_sha256": "8ea20cedf2916b16a7bdfe7c90149a60c87ab31ed1f8f85aaccd127d19c7088f"
+    },
+    {
+      "seed": 56004,
+      "checkpoint": "half-56004/trajectory/segments/attempt-6_5dtg39/checkpoint.state",
+      "checkpoint_sha256": "fe01d76afcde01265455129f201e030dcf7fd71626ffbdee41c9d581008e566b",
+      "commit_sha256": "2f7b630b9bc4322a9ef25bb7fbf490fec435d708547d4ecec3d8d1adba8c8487"
+    },
+    {
+      "seed": 56006,
+      "checkpoint": "half-56006/trajectory/segments/attempt-2rbo9nvp/checkpoint.state",
+      "checkpoint_sha256": "6fceb595870a3905c7c6b91601cdda15c347dd6f7d1e5ec15faaeea36aeb492e",
+      "commit_sha256": "86b64a0df78c8fac9f9f148ed266b2fc8d7a9e14365e18ca5aec450964b00019"
+    },
+    {
+      "seed": 56007,
+      "checkpoint": "half-56007/trajectory/segments/attempt-43q3ibbu/checkpoint.state",
+      "checkpoint_sha256": "f78be1e5629d642ae0e5466d8116854a1155d1ef1f10d301ae3ce79991267995",
+      "commit_sha256": "b2ac2a65c473876bd7b1af3b6da7d364276379533b764620afe2501d2630d333"
+    },
+    {
+      "seed": 56008,
+      "checkpoint": "half-56008/trajectory/segments/attempt-b_cc1dm6/checkpoint.state",
+      "checkpoint_sha256": "d3fb0accecafb31b92aa6ac248f7da2c8ef74a4e2cdba894f5969969ee9b4821",
+      "commit_sha256": "c05b5786d2b727ca14ebe0571f9fd59aa3afd094749dc82327cedff8417bf537"
+    },
+    {
+      "seed": 56010,
+      "checkpoint": "half-56010/trajectory/segments/attempt-9568xu5_/checkpoint.state",
+      "checkpoint_sha256": "a5da8b47830441e89aff2d5643449b894bff8f0efc8dab726bf876e0fb87f06d",
+      "commit_sha256": "8b687cdaa85316cab14d863e27fa60e4824f310a2f59868648d66c15c890b83a"
+    },
+    {
+      "seed": 56012,
+      "checkpoint": "half-56012/trajectory/segments/attempt-e8gtg0qk/checkpoint.state",
+      "checkpoint_sha256": "3111621fdcbd94f4a5baed67c6d136696b7ca26ceb8e1828dcafef2c81232fdf",
+      "commit_sha256": "9f7addeb10432656103bd23060242abcaa0f3735a3997e1626df7c4a72fc0b47"
+    },
+    {
+      "seed": 56014,
+      "checkpoint": "half-56014/trajectory/segments/attempt-l3lbbny6/checkpoint.state",
+      "checkpoint_sha256": "9eeecb0c9dbde04e412b3aae5d7ef5c033e09fec481d1759f0fcd18091ddeb35",
+      "commit_sha256": "d63d0798b9d523c55fcd88054f3cf0d208a52aaa2c2a0d3eefdef4368c0c033c"
+    }
+  ],
+  "arms": {
+    "C": "ordinary",
+    "S": "random-block",
+    "D": "duplication"
+  },
+  "ticks": [
+    1280,
+    1792,
+    2304
+  ],
+  "segment_ticks": 256,
+  "sample_size": 16,
+  "draws": 64,
+  "probe_seed_base": 58000000,
+  "probe_timeout_seconds": 60,
+  "branch_timeout_seconds": 180,
+  "bootstrap": {
+    "draws": 10000,
+    "seed": 590001
+  }
+}
