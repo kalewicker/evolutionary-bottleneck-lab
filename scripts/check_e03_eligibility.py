@@ -4,12 +4,35 @@
 import copy
 import json
 
-from e03_b01 import REGISTRATION, classify
+from e03_b01 import REGISTRATION, classify, select_cohort
 from run_segments import require
+
+
+def check_cohorts(protocol):
+    followup = json.loads(REGISTRATION.with_stem("E03-B01-002").read_bytes())
+    for key in ("eligibility", "world", "checkpoint_ticks", "entities", "edits_per_operator"):
+        require(followup[key] == protocol[key], f"follow-up changed {key}")
+    setting, = followup["settings"]
+    require((setting["id"], setting["ppm"]) ==
+            (protocol["settings"][0]["id"], protocol["settings"][0]["ppm"]),
+            "follow-up changed the selected regime")
+    prior_seeds = {seed for regime in protocol["settings"] for seed in regime["seeds"]}
+    require(len(set(setting["seeds"])) == 24 and not prior_seeds.intersection(setting["seeds"]),
+            "follow-up reused a world seed or changed the denominator")
+    eligible = setting["seeds"][1::2]
+    worlds = [{"setting": setting["id"], "world_seed": seed, "eligible": True}
+              for seed in reversed(eligible)]
+    require(select_cohort(worlds, followup) == {"setting": setting["id"], "seeds": eligible[:8]},
+            "cohort did not follow registered order")
+    require(select_cohort(worlds[:7], followup) is None, "incomplete cohort was nominated")
+    mixed = [{"setting": regime["id"], "world_seed": seed, "eligible": True}
+             for regime in protocol["settings"][:2] for seed in regime["seeds"][:4]]
+    require(select_cohort(mixed, protocol) is None, "eligibility was pooled across settings")
 
 
 def main():
     protocol = json.loads(REGISTRATION.read_bytes())
+    check_cohorts(protocol)
     rule = protocol["eligibility"]
     rows = [{
         "status": "verified", "tick": tick, "sampled": 64, "live_entities": 100,
@@ -39,7 +62,7 @@ def main():
         decision = classify(altered, rule)
         require(not decision["eligible"] and flag in decision["violations_by_tick"][str(rows[index]["tick"])],
                 f"eligibility fixture missed {flag}")
-    print("Verified the E03 detector and 12 boundary cases.")
+    print("Verified the E03 detector, 12 boundary cases and cohort selection.")
 
 
 if __name__ == "__main__":

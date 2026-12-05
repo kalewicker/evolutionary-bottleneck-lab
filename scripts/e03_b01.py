@@ -12,6 +12,7 @@ from check_b01_population import audit
 from run_segments import event_records, registration_at, require, sha256, staged_json, start, verified_chain
 
 REGISTRATION = Path(__file__).resolve().parents[1] / "protocols/E03-B01-001.json"
+REGISTRATIONS = (REGISTRATION.stem, "E03-B01-002")
 ERRORS = (OSError, RuntimeError, ValueError, KeyError, TypeError, struct.error, subprocess.SubprocessError)
 
 
@@ -162,20 +163,27 @@ def summarize(root, protocol):
         }
         worlds.append({"setting": setting["id"], "world_seed": seed, **decision,
                        "candidate": candidate, "windows": rows})
-    ready = None
+    return {"ready_cohort": select_cohort(worlds, protocol), "worlds": worlds}
+
+
+def select_cohort(worlds, protocol):
+    size = protocol["eligibility"]["cohort_size"]
+    selection = protocol.get("cohort_selection", "exact")
+    require(selection in ("exact", "first_eligible"), "unknown cohort selection rule")
+    eligible = {(world["setting"], world["world_seed"]) for world in worlds if world["eligible"]}
     for setting in protocol["settings"]:
-        cohort = [world["world_seed"] for world in worlds
-                  if world["eligible"] and world["setting"] == setting["id"]]
-        if len(cohort) == protocol["eligibility"]["cohort_size"]:
-            ready = {"setting": setting["id"], "seeds": cohort}
-            break
-    return {"ready_cohort": ready, "worlds": worlds}
+        cohort = [seed for seed in setting["seeds"] if (setting["id"], seed) in eligible]
+        if len(cohort) == size or (selection == "first_eligible" and len(cohort) > size):
+            return {"setting": setting["id"], "seeds": cohort[:size]}
+    return None
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["run", "verify"])
     parser.add_argument("--binary", type=Path)
+    parser.add_argument("--registration", choices=REGISTRATIONS,
+                        help="registration for a new run (default: E03-B01-001)")
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
     root = args.out.resolve()
@@ -183,13 +191,16 @@ def main():
         if args.binary is None:
             parser.error("run requires --binary")
         binary = args.binary.resolve(strict=True)
+        registration = REGISTRATION.with_stem(args.registration or REGISTRATION.stem)
         root.mkdir(parents=True)
-        (root / "registration.json").write_bytes(REGISTRATION.read_bytes())
+        (root / "registration.json").write_bytes(registration.read_bytes())
         staged_json(root / "provenance.json", {"registration_sha256": sha256(root / "registration.json"),
                                               "binary_sha256": sha256(binary)})
         protocol = json.loads((root / "registration.json").read_bytes())
         for index, (setting, seed) in enumerate(schedule(protocol)):
             run_world(root / f"{setting['id']}-{seed}", binary, world_protocol(protocol, setting), index, seed)
+    elif args.registration is not None:
+        parser.error("verify uses the registration saved with the run")
     protocol = json.loads((root / "registration.json").read_bytes())
     provenance = json.loads((root / "provenance.json").read_bytes())
     require(sha256(root / "registration.json") == provenance["registration_sha256"],

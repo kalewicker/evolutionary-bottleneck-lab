@@ -56,3 +56,5 @@ The [one-edit probe](docs/b01-accessibility.md) evaluates food uptake, signal em
 The [population calibration](docs/B01b-001-closeout.md) verified the broader one-edit challenge on four baseline worlds and kept population eligibility pending a registered E03 rule.
 
 The [registered E03 baseline panel](docs/E03-B01-001-closeout.md) qualified eight individual ancestors across three settings. No setting produced the eight required for a single-setting E04 cohort.
+
+The [fresh half-rate panel](docs/E03-B01-002-closeout.md) qualified 12 of 24 worlds and nominated eight checkpoints in registered seed order for E04.
