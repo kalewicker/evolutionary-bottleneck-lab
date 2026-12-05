@@ -62,3 +62,5 @@ The [fresh half-rate panel](docs/E03-B01-002-closeout.md) qualified 12 of 24 wor
 The [B01 insertion arms](docs/b01-treatments.md) support treatment assignment at a pinned fork. The readiness fixture verified matched birth attempts and replayed all eight nominated ancestors under the unchanged arm through their archived final segment.
 
 The [E04 readiness report](docs/B01d-001-closeout.md) verifies the archived-worker handoff and the common and native endpoint probes.
+
+The [E04 matched insertion pilot](docs/E04-B01-001-closeout.md) completed all 24 branches. Duplication produced four additional qualifying endpoint gains over the sham across 8,192 scheduled slots per arm.
