@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run or audit the B05d-001 screen and its prospective confirmation."""
+"""Run or audit a registered B05 mixed-food fixture."""
 
 import argparse
 from itertools import product
@@ -10,10 +10,12 @@ import subprocess
 from check_b05_bypass import audit_contest, read_rows
 from run_segments import require, sha256, staged_json
 
-REGISTRATION = Path(__file__).resolve().parents[1] / "protocols" / "B05d-001.md"
+PROTOCOLS = Path(__file__).resolve().parents[1] / "protocols"
 DOSES = (1, 2, 3, 4, 6, 8)
 SCREEN_SEEDS = range(68001, 68005)
 CONFIRMATION_SEEDS = range(68005, 68009)
+BOUNDARY_DOSE = 5
+BOUNDARY_SEEDS = range(69001, 69005)
 DESCENDANT_FLOOR = 8
 
 
@@ -97,7 +99,7 @@ def assess_phase(root, name, seeds, doses, binary=None):
     }
 
 
-def evaluate(root, fixture_sha256, binary=None):
+def evaluate_screen(root, binary=None):
     screen = assess_phase(root, "screen", SCREEN_SEEDS, DOSES, binary)
     selected = max((dose for dose in DOSES if screen["doses"][str(dose)]["eligible"]), default=None)
     confirmation = None
@@ -107,12 +109,26 @@ def evaluate(root, fixture_sha256, binary=None):
         status = "confirmed" if confirmation["doses"][str(selected)]["eligible"] else "confirmation_failed"
     else:
         require(not any(root.glob("confirmation.*")), "unexpected confirmation artifacts")
-    return {"id": REGISTRATION.stem, "protocol_sha256": sha256(REGISTRATION), "fixture_sha256": fixture_sha256,
-            "status": status, "screen_selected_r0": selected, "screen": screen, "confirmation": confirmation}
+    return {"status": status, "screen_selected_r0": selected, "screen": screen, "confirmation": confirmation}
+
+
+def evaluate_boundary(root, binary=None):
+    boundary = assess_phase(root, "boundary", BOUNDARY_SEEDS, (BOUNDARY_DOSE,), binary)
+    status = "nominated" if boundary["doses"][str(BOUNDARY_DOSE)]["eligible"] else "boundary_failed"
+    return {"status": status, "tested_r0": BOUNDARY_DOSE, "boundary": boundary}
+
+
+EVALUATORS = {"B05d-001": evaluate_screen, "B05d-002": evaluate_boundary}
+
+
+def evaluate(registration, root, fixture_sha256, binary=None):
+    return {"id": registration, "protocol_sha256": sha256(PROTOCOLS / f"{registration}.md"),
+            "fixture_sha256": fixture_sha256, **EVALUATORS[registration](root, binary)}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--registration", choices=EVALUATORS, default="B05d-001")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--fixture", type=Path, help="launch the registration using this fixture")
     mode.add_argument("--verify", action="store_true", help="audit existing artifacts without executing the fixture")
@@ -121,14 +137,16 @@ def main():
     report_path = args.out / "report.json"
     if args.verify:
         archived = json.loads(report_path.read_text(encoding="utf-8"))
-        report = evaluate(args.out, archived["fixture_sha256"])
+        require(archived["id"] == args.registration, "report uses a different registration")
+        report = evaluate(args.registration, args.out, archived["fixture_sha256"])
         require(report == archived, "recomputed report differs from archived report")
     else:
         binary = args.fixture.resolve(strict=True)
         args.out.mkdir(parents=True)
-        report = evaluate(args.out, sha256(binary), binary)
+        report = evaluate(args.registration, args.out, sha256(binary), binary)
         staged_json(report_path, report)
-    print(json.dumps({key: report[key] for key in ("id", "status", "screen_selected_r0")}, sort_keys=True))
+    summary_keys = ("id", "status", "screen_selected_r0", "tested_r0")
+    print(json.dumps({key: report[key] for key in summary_keys if key in report}, sort_keys=True))
 
 
 if __name__ == "__main__":
