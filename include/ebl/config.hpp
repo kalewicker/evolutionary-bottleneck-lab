@@ -5,7 +5,10 @@
 
 namespace ebl {
 
-enum class FounderProgram : std::uint8_t { original = 1, foraging = 2, processor = 3, processing_sham = 4 };
+enum class FounderProgram : std::uint8_t {
+    original = 1, foraging = 2, processor = 3, processing_sham = 4,
+    shared_processor = 5, shared_bypass = 6, shared_mask = 7
+};
 
 struct WorldConfig {
     std::uint32_t width = 32;

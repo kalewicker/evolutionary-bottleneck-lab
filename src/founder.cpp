@@ -18,13 +18,23 @@ Genome replication_founder(FounderProgram program) {
         branches.emplace_back(code.size(), destination);
         add(op, reg);
     };
+    const bool shared = program == FounderProgram::shared_processor ||
+                        program == FounderProgram::shared_bypass || program == FounderProgram::shared_mask;
+    const auto absorb = [&] { add(Op::absorb, 0, 1); };
+    const auto convert = [&](Op op) {
+        add(op, 0, 0, 1);
+        add(op, 0, 0, 2);
+    };
     const auto feed = [&] {
+        if (shared) {
+            branch(Op::call, "acquire");
+            return;
+        }
         if (program == FounderProgram::processor || program == FounderProgram::processing_sham) {
             const auto op = program == FounderProgram::processor ? Op::process : Op::nop;
-            add(op, 0, 0, 1);
-            add(op, 0, 0, 2);
+            convert(op);
         }
-        add(Op::absorb, 0, 1);
+        absorb();
     };
 
     add(Op::li, 0, 0, 32);
@@ -61,6 +71,16 @@ Genome replication_founder(FounderProgram program) {
     add(Op::turn, 6);
     add(Op::move);
     branch(Op::jmp, "divide");
+
+    if (shared) {
+        label("acquire");
+        add(Op::li, 5, 0, program == FounderProgram::shared_bypass ? 1 : 0);
+        branch(Op::jnz, "take_food", 5);
+        convert(program == FounderProgram::shared_mask ? Op::nop : Op::process);
+        label("take_food");
+        absorb();
+        add(Op::ret);
+    }
 
     for (const auto& [source, target] : branches) {
         const auto offset = static_cast<std::int64_t>(labels.at(target)) -

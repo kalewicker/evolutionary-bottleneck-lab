@@ -122,7 +122,8 @@ FixtureConfig read_fixture_config(const std::filesystem::path& path) {
             config.seed = number;
         } else if (key == "ticks") {
             config.ticks = number;
-        } else if (key == "founder_program" && number >= 1 && number <= 4) {
+        } else if (key == "founder_program" && number >= 1 &&
+                   number <= static_cast<std::uint64_t>(FounderProgram::shared_mask)) {
             config.founder_program = static_cast<FounderProgram>(number);
         } else {
             fail("unknown key or unsupported schema version");

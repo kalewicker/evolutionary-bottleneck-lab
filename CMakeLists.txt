@@ -28,6 +28,8 @@ if(BUILD_TESTING)
     add_executable(ebl_b05_fixture tests/b05_fixture.cpp)
     target_link_libraries(ebl_b05_fixture PRIVATE ebl_core)
     add_test(NAME b05_processing_controls COMMAND ebl_b05_fixture)
+    add_executable(ebl_b05_bypass tests/b05_bypass.cpp)
+    target_link_libraries(ebl_b05_bypass PRIVATE ebl_core)
     add_test(NAME validate_fixture COMMAND ebl validate --config "${CMAKE_CURRENT_SOURCE_DIR}/configs/fixtures/replication.toml")
     add_test(NAME reject_duplicate_key COMMAND ebl validate --config "${CMAKE_CURRENT_SOURCE_DIR}/configs/fixtures/invalid.toml")
     set_tests_properties(reject_duplicate_key PROPERTIES WILL_FAIL TRUE)
@@ -58,5 +60,8 @@ if(BUILD_TESTING)
         add_test(NAME b05_food_transition COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/calibrate_b05.py"
             --binary $<TARGET_FILE:ebl> --transition-only)
+        add_test(NAME b05_bypass_cost COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_b05_bypass.py"
+            --fixture $<TARGET_FILE:ebl_b05_bypass> --require-gate)
     endif()
 endif()
