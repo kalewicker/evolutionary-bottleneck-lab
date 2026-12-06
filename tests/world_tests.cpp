@@ -318,6 +318,34 @@ void off_source_newborn_contract() {
     require(newborn_found_food && newborn_reproduced, "off-source newborn failed to forage and divide");
 }
 
+void feeding_trace_contract() {
+    ebl::WorldConfig config;
+    config.width = config.height = 4;
+    config.founders = config.processing_enabled = 1;
+    config.influx = 5;
+    config.influx_r1 = 11;
+    const ebl::Genome program{{ebl::Op::li, 0, 0, 32}, {ebl::Op::process, 0, 0, 1},
+                              {ebl::Op::process, 0, 0, 2}, {ebl::Op::absorb, 0, 1, 0}};
+    ebl::World traced(config, 1, program), plain(config, 1, program);
+    std::vector<ebl::FeedingEvent> observations;
+    traced.step(nullptr, &observations);
+    plain.step();
+    require(traced.checkpoint() == plain.checkpoint(), "feeding trace changed the checkpoint");
+    require(observations.size() == 3, "feeding trace omitted an action");
+    const auto& first = observations[0];
+    const auto& second = observations[1];
+    const auto& uptake = observations[2];
+    require(first.action == ebl::FeedingAction::process_r1 && first.entity == 1 && first.founder == 1 &&
+            first.requested == 16 && first.input_stock == 11 && first.output_room == 256 && first.amount == 2,
+            "R1 conversion trace did not record pre-action stocks and realized batches");
+    require(second.action == ebl::FeedingAction::process_r2 && second.requested == 16 &&
+            second.input_stock == 6 && second.output_room == 251 && second.amount == 2,
+            "R2 conversion trace did not record pre-action stocks and realized batches");
+    require(uptake.action == ebl::FeedingAction::absorb && uptake.requested == 32 && uptake.input_stock == 9 &&
+            uptake.output_room == config.energy_cap - config.founder_energy + 5 && uptake.amount == 9,
+            "uptake trace did not record pre-action stocks and realized amount");
+}
+
 void arbitrary_genome_contract() {
     ebl::WorldConfig c;
     c.width = c.height = 4;
@@ -367,6 +395,7 @@ int main() {
         control_flow_contract();
         checkpoint_contract();
         replication_contract();
+        feeding_trace_contract();
         off_source_newborn_contract();
         challenge_bounds_contract();
         arbitrary_genome_contract();

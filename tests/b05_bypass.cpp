@@ -1,6 +1,7 @@
 #include "ebl/world.hpp"
 
 #include <array>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -75,7 +76,17 @@ constexpr std::array conditions{
     Condition{"raw", 0, 16, false}, Condition{"direct-mask", 16, 0, true},
 };
 
-void contest(const Programs& programs, std::uint64_t seed, bool swapped, Condition condition) {
+std::string_view action_name(ebl::FeedingAction action) {
+    switch (action) {
+        case ebl::FeedingAction::process_r1: return "process-r1";
+        case ebl::FeedingAction::process_r2: return "process-r2";
+        case ebl::FeedingAction::absorb: return "absorb";
+    }
+    throw std::logic_error("unknown feeding action");
+}
+
+void contest(const Programs& programs, std::uint64_t seed, bool swapped, Condition condition,
+             std::ostream* feeding_log = nullptr) {
     ebl::WorldConfig cfg;
     cfg.width = cfg.height = 16;
     cfg.founders = 4;
@@ -91,10 +102,20 @@ void contest(const Programs& programs, std::uint64_t seed, bool swapped, Conditi
     ebl::World world(cfg, seed, std::span<const Genome>(genomes));
     std::array<std::uint64_t, 2> births{}, descendant_births{}, live{}, lifespan_deaths{};
     std::vector<ebl::LifecycleEvent> events;
+    std::vector<ebl::FeedingEvent> feeding;
+    std::array<std::uint64_t, 3> observed{};
     for (std::uint64_t tick = 0; tick < contest_ticks; ++tick) {
         events.clear();
-        world.step(&events);
+        feeding.clear();
+        world.step(&events, feeding_log ? &feeding : nullptr);
         require(world.balanced(), "contest energy ledger drifted");
+        for (const auto& event : feeding) {
+            observed[static_cast<std::size_t>(event.action)] += event.amount;
+            *feeding_log << seed << ',' << condition.name << ',' << swapped << ',' << world.tick() << ','
+                         << event.entity << ',' << event.founder << ',' << action_name(event.action) << ','
+                         << event.requested << ',' << event.input_stock << ',' << event.output_room << ','
+                         << event.amount << '\n';
+        }
         for (const auto& event : events) {
             const std::size_t group = is_processor(event.founder) ? 0 : 1;
             if (event.kind == ebl::EventKind::birth) {
@@ -111,6 +132,10 @@ void contest(const Programs& programs, std::uint64_t seed, bool swapped, Conditi
         ++live[is_processor(organism.founder) ? 0 : 1];
     }
     const auto& p = world.processing();
+    if (feeding_log) {
+        require(observed == std::array{p.absorbed_r0, p.stage_one_batches, p.stage_two_batches},
+                "feeding trace differs from the material ledger");
+    }
     std::cout << seed << ',' << condition.name << ',' << swapped << ',' << world.tick() << ','
               << births[0] << ',' << births[1] << ',' << descendant_births[0] << ',' << descendant_births[1] << ','
               << live[0] << ',' << live[1] << ',' << lifespan_deaths[0] << ',' << lifespan_deaths[1] << ','
@@ -124,7 +149,7 @@ void contest_header() {
                  "admitted_r0,rejected_r0,admitted_r1,rejected_r1,stage_two_batches,absorbed_r0,deaths\n";
 }
 
-void run_panel(const Programs& programs) {
+void run_panel(const Programs& programs, std::ostream* feeding_log = nullptr) {
     std::string line;
     while (std::getline(std::cin, line)) {
         std::istringstream request(line);
@@ -134,7 +159,7 @@ void run_panel(const Programs& programs) {
         require(static_cast<bool>(request >> seed >> name >> direct >> raw >> opponent >> swapped) &&
                 !(request >> extra) && (opponent == "bypass" || opponent == "mask") && swapped <= 1,
                 "expected panel row: seed label R0 R1 opponent orientation");
-        contest(programs, seed, swapped != 0, {name, direct, raw, opponent == "mask"});
+        contest(programs, seed, swapped != 0, {name, direct, raw, opponent == "mask"}, feeding_log);
     }
     require(std::cin.eof(), "could not read panel schedule");
 }
@@ -145,8 +170,8 @@ int main(int argc, char** argv) {
     try {
         const Programs programs;
         check_edit(programs);
-        const std::string_view command = argc == 2 ? argv[1] : "";
-        if (command == "isolated") {
+        const std::string_view command = argc >= 2 ? argv[1] : "";
+        if (command == "isolated" && argc == 2) {
             std::cout << "genotype,food,words,ticks,faithful_birth,instructions,dissipated,"
                          "stage_two_batches,absorbed_r0\n";
             for (bool raw : {false, true}) {
@@ -154,7 +179,7 @@ int main(int argc, char** argv) {
                 isolated("bypass", programs.bypass, raw);
                 isolated("mask", programs.mask, raw);
             }
-        } else if (command == "contest") {
+        } else if (command == "contest" && argc == 2) {
             contest_header();
             for (std::uint64_t seed = 67001; seed <= 67004; ++seed) {
                 for (const auto condition : conditions) {
@@ -162,11 +187,19 @@ int main(int argc, char** argv) {
                     contest(programs, seed, true, condition);
                 }
             }
-        } else if (command == "panel") {
+        } else if (command == "panel" && argc == 2) {
             contest_header();
             run_panel(programs);
+        } else if (command == "trace-panel" && argc == 3) {
+            std::ofstream feeding_log;
+            feeding_log.exceptions(std::ios::failbit | std::ios::badbit);
+            feeding_log.open(argv[2]);
+            feeding_log << "seed,food,swapped,tick,entity,founder,action,requested,input_stock,output_room,amount\n";
+            contest_header();
+            run_panel(programs, &feeding_log);
+            feeding_log.close();
         } else {
-            throw std::invalid_argument("expected isolated, contest, or panel");
+            throw std::invalid_argument("expected isolated, contest, panel, or trace-panel PATH");
         }
         return 0;
     } catch (const std::exception& error) {

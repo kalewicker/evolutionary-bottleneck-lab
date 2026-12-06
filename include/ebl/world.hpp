@@ -101,11 +101,19 @@ struct LifecycleEvent {
     bool lifespan_expired{};
 };
 
+enum class FeedingAction { absorb, process_r1, process_r2 };
+
+struct FeedingEvent {
+    EntityId entity, founder;
+    FeedingAction action;
+    std::uint32_t requested, input_stock, output_room, amount;
+};
+
 class World {
 public:
     World(WorldConfig config, std::uint64_t seed, const Genome& founder);
     World(WorldConfig config, std::uint64_t seed, std::span<const Genome> founders);
-    void step(std::vector<LifecycleEvent>* events = nullptr);
+    void step(std::vector<LifecycleEvent>* events = nullptr, std::vector<FeedingEvent>* feeding = nullptr);
     std::vector<std::uint8_t> checkpoint() const;
     static World restore(std::span<const std::uint8_t> bytes);
     InsertionPolicy insertion_policy() const { return insertion_policy_; }
@@ -130,10 +138,11 @@ private:
     std::uint32_t neighbor(std::uint32_t cell, std::uint32_t direction) const;
     bool pay(Organism& organism, std::uint32_t cost);
     std::uint32_t renew(std::uint32_t& stock, std::uint32_t offered);
-    bool process(Cell& cell, std::uint8_t recipe, std::uint32_t requested);
+    bool process(Cell& cell, std::uint8_t recipe, std::uint32_t requested, FeedingEvent* observation);
     bool processing_balanced() const;
     void die(EntityId id, std::vector<LifecycleEvent>* events, bool lifespan_expired = false);
-    void execute(EntityId id, Organism& organism, std::vector<LifecycleEvent>* events);
+    void execute(EntityId id, Organism& organism, std::vector<LifecycleEvent>* events,
+                 std::vector<FeedingEvent>* feeding);
     bool divide(EntityId id, Organism& parent, std::vector<LifecycleEvent>* events);
 
     WorldConfig config_;

@@ -135,7 +135,7 @@ std::uint32_t World::renew(std::uint32_t& stock, std::uint32_t offered) {
     return admitted;
 }
 
-bool World::process(Cell& cell, std::uint8_t recipe, std::uint32_t requested) {
+bool World::process(Cell& cell, std::uint8_t recipe, std::uint32_t requested, FeedingEvent* observation) {
     if (!config_.processing_enabled || (recipe != 1 && recipe != 2)) {
         return false;
     }
@@ -145,8 +145,16 @@ bool World::process(Cell& cell, std::uint8_t recipe, std::uint32_t requested) {
     auto& counter = first ? processing_.stage_one_batches : processing_.stage_two_batches;
     const auto consumed = first ? 4U : 3U;
     const auto produced = consumed - 1;
-    const auto batches = std::min({requested, 16U, input / consumed,
-                                   (config_.resource_cap - output) / produced});
+    const auto batch_request = std::min(requested, 16U);
+    const auto room = config_.resource_cap - output;
+    const auto batches = std::min({batch_request, input / consumed, room / produced});
+    if (observation) {
+        observation->action = first ? FeedingAction::process_r1 : FeedingAction::process_r2;
+        observation->requested = batch_request;
+        observation->input_stock = input;
+        observation->output_room = room;
+        observation->amount = batches;
+    }
     checked_add(counter, batches);
     checked_add(ledger_.dissipated, batches);
     input -= batches * consumed;
@@ -164,7 +172,7 @@ void World::assign_food_schedule(FoodSchedule schedule) {
     food_transition_tick_ = tick_;
 }
 
-void World::step(std::vector<LifecycleEvent>* events) {
+void World::step(std::vector<LifecycleEvent>* events, std::vector<FeedingEvent>* feeding) {
     if (tick_ == std::numeric_limits<std::uint64_t>::max()) {
         throw std::overflow_error("tick counter exhausted");
     }
@@ -224,7 +232,7 @@ void World::step(std::vector<LifecycleEvent>* events) {
                 break;
             }
             checked_add(counters_.instructions, 1);
-            execute(id, organism, events);
+            execute(id, organism, events, feeding);
         }
     }
     ++tick_;
@@ -335,7 +343,8 @@ bool World::divide(EntityId id, Organism& parent, std::vector<LifecycleEvent>* e
     return true;
 }
 
-void World::execute(EntityId id, Organism& organism, std::vector<LifecycleEvent>* events) {
+void World::execute(EntityId id, Organism& organism, std::vector<LifecycleEvent>* events,
+                    std::vector<FeedingEvent>* feeding) {
     const auto pc = organism.pc;
     const auto instruction = organism.genome[pc];
     const auto length = static_cast<std::uint32_t>(organism.genome.size());
@@ -438,9 +447,13 @@ void World::execute(EntityId id, Organism& organism, std::vector<LifecycleEvent>
             break;
         }
         case Op::absorb: {
-            const auto amount = std::min({a, config_.uptake_cap, cell.food,
-                                          config_.energy_cap - organism.energy});
+            const auto requested = std::min(a, config_.uptake_cap);
+            const auto room = config_.energy_cap - organism.energy;
+            const auto amount = std::min({requested, cell.food, room});
             const bool absorbed = b == 0 && amount > 0;
+            if (feeding && config_.processing_enabled && b == 0) {
+                feeding->push_back({id, organism.founder, FeedingAction::absorb, requested, cell.food, room, amount});
+            }
             if (absorbed) {
                 if (config_.processing_enabled) {
                     checked_add(processing_.absorbed_r0, amount);
@@ -470,7 +483,14 @@ void World::execute(EntityId id, Organism& organism, std::vector<LifecycleEvent>
             break;
         }
         case Op::divide: status(divide(id, organism, events)); break;
-        case Op::process: status(process(cell, instruction.c, a)); break;
+        case Op::process: {
+            FeedingEvent observation{id, organism.founder, FeedingAction::process_r1, 0, 0, 0, 0};
+            status(process(cell, instruction.c, a, feeding ? &observation : nullptr));
+            if (feeding && config_.processing_enabled && (instruction.c == 1 || instruction.c == 2)) {
+                feeding->push_back(observation);
+            }
+            break;
+        }
         case Op::build:
         case Op::transfer: status(false); break;
         default: break; // Undefined opcode is NOP.
