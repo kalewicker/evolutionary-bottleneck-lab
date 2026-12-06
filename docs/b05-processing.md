@@ -31,4 +31,6 @@ The probe measures processing capacity in raw-only arenas and faithful reproduct
 
 [B05b](B05b-001-closeout.md) verified the schedule and left all direct-food calibration settings ineligible. The E06 campaign runner still needs to record schedule assignment in the branch registration.
 
+The [B05d static calibration](B05d-001-closeout.md) held the total offered supply at 16 while varying R0 and R1. At 1–4 R0 the bypass produced no births. At 6 and 8 R0 the bypass out-reproduced the processor. The screen nominated no mixed-food dose for confirmation.
+
 A nonzero `lifespan_ticks` expires an organism before activation once its completed-tick age reaches the lifespan. Expired organisms release occupancy and dissipate their residual energy. Their death record has `cause: lifespan`. The setting persists in checkpoint format 5. The [fixed-lifespan calibration](B05b-002-closeout.md) restored turnover while keeping the original isolated assay and processing loss thresholds.
