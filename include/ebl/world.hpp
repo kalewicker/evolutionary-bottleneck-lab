@@ -98,6 +98,7 @@ struct LifecycleEvent {
     EntityId entity, parent, founder;
     std::uint32_t cell;
     std::optional<InsertionEvent> insertion{};
+    bool lifespan_expired{};
 };
 
 class World {
@@ -131,7 +132,7 @@ private:
     std::uint32_t renew(std::uint32_t& stock, std::uint32_t offered);
     bool process(Cell& cell, std::uint8_t recipe, std::uint32_t requested);
     bool processing_balanced() const;
-    void die(EntityId id, std::vector<LifecycleEvent>* events);
+    void die(EntityId id, std::vector<LifecycleEvent>* events, bool lifespan_expired = false);
     void execute(EntityId id, Organism& organism, std::vector<LifecycleEvent>* events);
     bool divide(EntityId id, Organism& parent, std::vector<LifecycleEvent>* events);
 

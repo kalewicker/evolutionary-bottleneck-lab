@@ -25,7 +25,7 @@ ebl::World load_checkpoint(const fs::path& path) {
     std::ifstream input(path, std::ios::binary | std::ios::ate);
     const auto size = input.tellg();
     // Upper bound from the VM's 512 x 512 grid and 1024-word/instruction caps.
-    constexpr std::streamoff max_size = 336 + 512LL * 512 * (24 + 96 + 64 + 3 * 4096);
+    constexpr std::streamoff max_size = 340 + 512LL * 512 * (24 + 96 + 64 + 3 * 4096);
     if (size < 0 || size > max_size) {
         throw std::runtime_error("cannot read checkpoint or size exceeds VM limits");
     }
@@ -123,6 +123,9 @@ void write_events(std::ostream& output, const std::vector<ebl::LifecycleEvent>& 
                    << ",\"length\":" << edit.block.length << ",\"gap\":" << edit.block.gap
                    << ",\"source\":" << edit.block.source << ",\"retained\":" << edit.block.retained
                    << ",\"final_length\":" << edit.final_length << ",\"paid\":" << edit.paid;
+        }
+        if (event.lifespan_expired) {
+            output << ",\"cause\":\"lifespan\"";
         }
         output << "}\n";
     }

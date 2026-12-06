@@ -83,6 +83,33 @@ void recipe_controls() {
             empty.balanced(), "conversion succeeded without input");
 }
 
+void lifespan_control() {
+    ebl::WorldConfig config;
+    config.width = config.height = 2;
+    config.founders = config.processing_enabled = 1;
+    config.influx = 0;
+    config.lifespan_ticks = 2;
+    const ebl::Genome program(4, {Op::nop});
+    ebl::World source(config, 10, program);
+    std::vector<ebl::LifecycleEvent> events;
+    source.step(&events);
+    source.step(&events);
+    require(events.empty() && source.entities().size() == 1 && source.counters().activations == 2,
+            "lifespan expired before the registered number of active ticks");
+
+    const auto saved = source.checkpoint();
+    auto resumed = ebl::World::restore(saved);
+    require(resumed.checkpoint() == saved && resumed.config().lifespan_ticks == 2,
+            "lifespan did not persist through checkpoint");
+    resumed.step(&events);
+    source.step();
+    require(events.size() == 1 && events[0].kind == ebl::EventKind::death && events[0].lifespan_expired &&
+            events[0].entity == 1 && resumed.counters().activations == 2 && resumed.counters().deaths == 1 &&
+            resumed.cells()[events[0].cell].occupant == 0 && resumed.tick() == 3 && resumed.balanced() &&
+            resumed.ledger().dissipated == 128 && resumed.checkpoint() == source.checkpoint(),
+            "expiry timing, cell release or residual energy accounting disagrees");
+}
+
 struct Contest {
     std::uint64_t enabled_births{}, masked_births{}, enabled_descendant_births{}, masked_descendant_births{};
     std::uint64_t enabled_alive{}, masked_alive{};
@@ -162,6 +189,7 @@ Contest compete(std::uint64_t seed, bool swap, std::uint32_t direct, std::uint32
 int main() {
     try {
         recipe_controls();
+        lifespan_control();
         std::cout << "seed,mode,swap,ticks,enabled_births,masked_births,enabled_descendant_births,"
                      "masked_descendant_births,enabled_alive,masked_alive,admitted_r0,rejected_r0,"
                      "admitted_r1,rejected_r1,stage_one_batches,stage_two_batches,absorbed_r0,"

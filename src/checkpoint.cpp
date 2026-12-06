@@ -13,6 +13,7 @@ constexpr std::uint32_t ordinary_format = 1;
 constexpr std::uint32_t treatment_format = 2;
 constexpr std::uint32_t processing_format = 3;
 constexpr std::uint32_t calibrated_processing_format = 4;
+constexpr std::uint32_t lifespan_format = 5;
 constexpr std::uint32_t vm_version = 1;
 
 [[noreturn]] void invalid(const char* reason) {
@@ -129,9 +130,10 @@ std::vector<std::uint8_t> World::checkpoint() const {
     };
     const bool treated = insertion_policy_ != InsertionPolicy::ordinary;
     const bool processing = config_.processing_enabled != 0;
+    const bool lifespan = config_.lifespan_ticks != 0;
     const bool calibrated = config_.genome_maintenance_stride != 0 || food_schedule_ != FoodSchedule::fixed;
-    const auto format = calibrated ? calibrated_processing_format : processing ? processing_format :
-                         treated ? treatment_format : ordinary_format;
+    const auto format = lifespan ? lifespan_format : calibrated ? calibrated_processing_format :
+                         processing ? processing_format : treated ? treatment_format : ordinary_format;
     put(format, vm_version);
     config_fields(config_, put);
     if (processing) {
@@ -160,9 +162,12 @@ std::vector<std::uint8_t> World::checkpoint() const {
         sequence(organism.genome, instruction);
         sequence(organism.offspring, instruction);
     }
-    if (calibrated) {
+    if (calibrated || lifespan) {
         put(config_.genome_maintenance_stride, static_cast<std::uint32_t>(food_schedule_),
             food_transition_tick_);
+    }
+    if (lifespan) {
+        put(config_.lifespan_ticks);
     }
     if (treated || processing) {
         put(static_cast<std::uint32_t>(insertion_policy_));
@@ -185,7 +190,8 @@ World World::restore(std::span<const std::uint8_t> bytes) {
 
     Reader reader(body.subspan(magic.size()));
     const auto format = reader.read<std::uint32_t>();
-    const bool calibrated = format == calibrated_processing_format;
+    const bool lifespan = format == lifespan_format;
+    const bool calibrated = format == calibrated_processing_format || lifespan;
     const bool processing = format == processing_format || calibrated;
     if ((format != ordinary_format && format != treatment_format && !processing) ||
         reader.read<std::uint32_t>() != vm_version) {
@@ -273,9 +279,20 @@ World World::restore(std::span<const std::uint8_t> bytes) {
     if (calibrated) {
         std::uint32_t schedule;
         get(world.config_.genome_maintenance_stride, schedule, world.food_transition_tick_);
+        if (lifespan) {
+            get(world.config_.lifespan_ticks);
+            if (world.config_.lifespan_ticks == 0) {
+                invalid("zero lifespan in lifespan checkpoint");
+            }
+        }
         validate(world.config_);
+        if (lifespan && std::ranges::any_of(world.entities_, [&](const auto& entry) {
+                return tick - entry.second.born_at > world.config_.lifespan_ticks;
+            })) {
+            invalid("organism exceeds checkpoint lifespan");
+        }
         if (schedule == 0) {
-            if (world.food_transition_tick_ != 0 || world.config_.genome_maintenance_stride == 0) {
+            if (world.food_transition_tick_ != 0 || (!lifespan && world.config_.genome_maintenance_stride == 0)) {
                 invalid("noncanonical processing calibration");
             }
         } else {

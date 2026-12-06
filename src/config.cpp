@@ -36,6 +36,9 @@ void validate(const WorldConfig& c) {
         (c.genome_maintenance_stride != 0 && c.processing_enabled == 0)) {
         throw std::invalid_argument("genome maintenance requires processing and a stride at most 1024");
     }
+    if (c.lifespan_ticks > 100'000 || (c.lifespan_ticks != 0 && c.processing_enabled == 0)) {
+        throw std::invalid_argument("lifespan requires processing and at most 100000 ticks");
+    }
 }
 
 namespace {
@@ -51,6 +54,7 @@ constexpr std::pair<const char*, std::uint32_t WorldConfig::*> fields[] = {
     {"insert_ppm", &WorldConfig::insert_ppm}, {"delete_ppm", &WorldConfig::delete_ppm},
     {"processing_enabled", &WorldConfig::processing_enabled}, {"influx_r1", &WorldConfig::influx_r1},
     {"genome_maintenance_stride", &WorldConfig::genome_maintenance_stride},
+    {"lifespan_ticks", &WorldConfig::lifespan_ticks},
 };
 
 std::string_view trim(std::string_view input) {

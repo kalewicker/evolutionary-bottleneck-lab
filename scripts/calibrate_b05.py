@@ -14,6 +14,7 @@ from run_segments import (FILES, event_records, read_json, registration_at,
                           require, sha256, staged_json, start, verified_chain)
 
 REGISTRATION = Path(__file__).resolve().parents[1] / "protocols/B05b-001.json"
+REGISTRATIONS = (REGISTRATION.stem, "B05b-002")
 ARENA_SEEDS = (62001, 62002)
 ERRORS = (OSError, ValueError, RuntimeError, KeyError, TypeError, struct.error, subprocess.SubprocessError)
 
@@ -21,7 +22,7 @@ ERRORS = (OSError, ValueError, RuntimeError, KeyError, TypeError, struct.error, 
 def decode(path):
     raw = path.read_bytes()
     magic, version, vm = struct.unpack_from("<8sII", raw)
-    require((magic, vm) == (b"EBLSTATE", 1) and version in (3, 4), "expected processing checkpoint")
+    require((magic, vm) == (b"EBLSTATE", 1) and version in (3, 4, 5), "expected processing checkpoint")
     width, height = struct.unpack_from("<II", raw, 16)
     tick, = struct.unpack_from("<Q", raw, 84)
     material = struct.unpack_from("<7Q", raw, 220)
@@ -38,12 +39,17 @@ def decode(path):
                 genomes[entity] = length
             offset += 4 + 4 * length
     maintenance, schedule, activation = (0, 0, 0)
-    if version == 4:
+    if version >= 4:
         maintenance, schedule, activation = struct.unpack_from("<IIQ", raw, offset)
         offset += 16
+    lifespan = 0
+    if version == 5:
+        lifespan, = struct.unpack_from("<I", raw, offset)
+        require(lifespan > 0, "invalid checkpoint lifespan")
+        offset += 4
     require(offset + 8 == len(raw) and len(genomes) == count, "processing inventory length differs")
     offer = (material[0] + material[1], material[2] + material[3])
-    return tick, genomes, maintenance, schedule, activation, offer, material
+    return tick, genomes, maintenance, schedule, activation, offer, material, lifespan
 
 
 def observe(report, checkpoint, count, seed):
@@ -108,7 +114,7 @@ def transition_fixture(binary, root):
                 (folder / "full.events").read_bytes(), "schedule changed under checkpoint replay")
         prior_offer = initial_offer
         for time, path, rate in zip((384, 640), (mid, end), rates, strict=True):
-            tick, genomes, stride, schedule, assigned, offer, material = decode(path)
+            tick, genomes, stride, schedule, assigned, offer, material, _ = decode(path)
             require((tick, stride, schedule, assigned) == (time, 32, policy, 128 if policy else 0) and genomes,
                     "transition timing changed or fixture went extinct")
             measured = tuple(a-b for a, b in zip(offer, prior_offer))
@@ -117,6 +123,35 @@ def transition_fixture(binary, root):
         require(not policy or policy != 1 or material[5] > 0, "mixed fixture failed to process")
         summary[name] = {"offer": list(offer), "material_counters": list(material), "live": len(genomes)}
     return summary
+
+
+def audit_lifespans(chain, lifespan, founders):
+    alive = dict.fromkeys(range(1, founders + 1), 0)
+    next_id = founders + 1
+    counts = {}
+    for commit in chain:
+        tick = commit.manifest["end_tick"]
+        deaths = 0
+        with (commit.folder / FILES[1]).open(encoding="utf-8") as stream:
+            for event in event_records(stream):
+                entity = event["entity"]
+                if event["type"] == "birth":
+                    require(entity == next_id and event["parent"] in alive, "invalid birth during lifespan audit")
+                    alive[entity] = event["tick"]
+                    next_id += 1
+                elif event["type"] == "death":
+                    require(entity in alive, "lifespan audit saw an unknown death")
+                    age = event["tick"] - alive.pop(entity)
+                    if event.get("cause") == "lifespan":
+                        require(age == lifespan + 1, "scheduled expiry occurred at the wrong tick")
+                        deaths += 1
+                    else:
+                        require(age <= lifespan, "missing lifespan cause")
+        saved_tick, live, *_, saved_lifespan = decode(commit.checkpoint)
+        require(saved_tick == tick and saved_lifespan == lifespan and live.keys() == alive.keys(),
+                "lifespan audit disagrees with a checkpoint")
+        counts[tick] = deaths
+    return counts
 
 
 def run_world(root, binary, protocol, index, seed, stride):
@@ -128,10 +163,14 @@ def run_world(root, binary, protocol, index, seed, stride):
                    f"genome_maintenance_stride = {stride}\n", encoding="utf-8")
     trajectory = folder / "trajectory"
     commits = {}
+    age_deaths = {}
+    lifespan = protocol["world"].get("lifespan_ticks", 0)
     try:
         start(trajectory, binary, cfg, protocol["ticks"][-1], protocol["segment_ticks"])
         reg, digest = registration_at(trajectory)
         chain, _ = verified_chain(trajectory, reg, digest)
+        if lifespan:
+            age_deaths = audit_lifespans(chain, lifespan, protocol["world"]["founders"])
         commits = {c.manifest["end_tick"]: c for c in chain}
     except ERRORS as error:
         (folder / "trajectory.error").write_text(str(error) + "\n", encoding="utf-8")
@@ -158,6 +197,8 @@ def run_world(root, binary, protocol, index, seed, stride):
                            births=len(births), instructions=instructions,
                            births_per_1000_instructions=1000 * len(births) / instructions if instructions else None,
                            checkpoint_sha256=incoming)
+                if lifespan:
+                    row["lifespan_deaths"] = age_deaths[tick]
             except ERRORS as error:
                 row.update(status="failed", detail=str(error))
         staged_json(folder / f"tick-{tick}.json", row)
@@ -176,6 +217,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--registration", choices=REGISTRATIONS, default=REGISTRATION.stem)
     parser.add_argument("--transition-only", action="store_true")
     args = parser.parse_args()
     binary = args.binary.resolve(strict=True)
@@ -189,10 +231,12 @@ def main():
     root = args.out.resolve()
     root.mkdir(parents=True)
     snapshot = root / "registration.json"
-    snapshot.write_bytes(REGISTRATION.read_bytes())
+    snapshot.write_bytes(REGISTRATION.with_stem(args.registration).read_bytes())
     protocol = read_json(snapshot)
     staged_json(root / "provenance.json", {"worker_sha256": sha256(binary), "registration_sha256": sha256(snapshot)})
-    transition = transition_fixture(binary, root / "transition")
+    transition = None
+    if not protocol["world"].get("lifespan_ticks"):
+        transition = transition_fixture(binary, root / "transition")
     rows = [run_world(root, binary, protocol, index, seed, stride)
             for stride in protocol["maintenance_strides"] for index, seed in enumerate(protocol["seeds"])]
     ready = [stride for stride in protocol["maintenance_strides"]

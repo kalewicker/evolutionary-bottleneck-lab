@@ -82,9 +82,12 @@ def event_records(stream):
         record = json.loads(line)
         kind = record.get("type") if isinstance(record, dict) else None
         expected = fields | edit_fields if kind == "block_insertion" else fields
+        if kind == "death" and "cause" in record:
+            require(record["cause"] == "lifespan", "unknown death cause")
+            expected = expected | {"cause"}
         require(kind in ("birth", "death", "block_insertion") and set(record) == expected,
                 "invalid event record")
-        require(all(type(record[name]) is int for name in expected - {"type", "policy", "outcome"}),
+        require(all(type(record[name]) is int for name in expected - {"type", "policy", "outcome", "cause"}),
                 "invalid event field")
         yield record
 
@@ -182,13 +185,13 @@ def registration_at(root):
 def checkpoint_policy(path):
     with path.open("rb") as stream:
         magic, version, vm = struct.unpack("<8sII", stream.read(16))
-        require(magic == b"EBLSTATE" and version in (1, 2, 3, 4) and vm == 1,
+        require(magic == b"EBLSTATE" and version in (1, 2, 3, 4, 5) and vm == 1,
                 "unexpected checkpoint format")
         if version == 1:
             return "ordinary"
         stream.seek(-8, os.SEEK_END)
         value, = struct.unpack("<I", stream.read(4))
-        if version in (3, 4) and value == 0:
+        if version in (3, 4, 5) and value == 0:
             return "ordinary"
         require(value in POLICIES, "invalid treatment checkpoint policy")
         return POLICIES[value]

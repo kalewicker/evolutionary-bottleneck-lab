@@ -115,10 +115,11 @@ bool World::pay(Organism& organism, std::uint32_t cost) {
     return true;
 }
 
-void World::die(EntityId id, std::vector<LifecycleEvent>* events) {
+void World::die(EntityId id, std::vector<LifecycleEvent>* events, bool lifespan_expired) {
     const auto& organism = entities_.at(id);
     if (events) {
-        events->push_back({EventKind::death, id, organism.parent, organism.founder, organism.cell});
+        events->push_back({EventKind::death, id, organism.parent, organism.founder,
+                           organism.cell, {}, lifespan_expired});
     }
     checked_add(ledger_.dissipated, organism.energy);
     cells_[organism.cell].occupant = 0;
@@ -198,8 +199,13 @@ void World::step(std::vector<LifecycleEvent>* events) {
 
     std::vector<EntityId> active;
     active.reserve(entities_.size());
-    for (const auto& [id, organism] : entities_) {
-        active.push_back(id);
+    for (auto position = entities_.begin(); position != entities_.end();) {
+        const auto& [id, organism] = *position++;
+        if (config_.lifespan_ticks != 0 && tick_ - organism.born_at >= config_.lifespan_ticks) {
+            die(id, events, true);
+        } else {
+            active.push_back(id);
+        }
     }
     shuffle(active, scheduler_);
     for (const auto id : active) {
