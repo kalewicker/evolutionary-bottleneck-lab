@@ -19,6 +19,10 @@ def collect(binary, root, scenario, labels):
     csv_path = root / f"{scenario}.csv"
     with csv_path.open("xb") as data, (root / f"{scenario}.stderr").open("xb") as errors:
         subprocess.run([binary, scenario], check=True, stdout=data, stderr=errors, timeout=60)
+    return read_rows(csv_path, labels)
+
+
+def read_rows(csv_path, labels):
     rows = {}
     with csv_path.open(newline="") as stream:
         for parsed in csv.DictReader(stream):
@@ -51,21 +55,24 @@ def isolate(rows):
     }
 
 
+def audit_contest(row, offer):
+    require(row["ticks"] == 512 and
+            tuple(row[f"admitted_r{n}"] + row[f"rejected_r{n}"] for n in (0, 1)) ==
+            tuple(rate * 256 * row["ticks"] for rate in offer), "offered food differs from registered schedule")
+    require(4 + row["processor_births"] + row["other_births"] ==
+            row["processor_live"] + row["other_live"] + row["deaths"] and
+            row["processor_expiries"] + row["other_expiries"] <= row["deaths"],
+            "contest population accounting disagrees")
+    require(row["processor_descendant_births"] <= row["processor_births"] and
+            row["other_descendant_births"] <= row["other_births"], "invalid descendant birth count")
+    if offer[1] == 0:
+        require(row["stage_two_batches"] == 0, "direct world unexpectedly converted material")
+
+
 def competition(rows):
     require(set(rows) == set(product(SEEDS, OFFERS, (0, 1))), "contest inventory differs from registration")
-    for (seed, food, orientation), row in rows.items():
-        require(row["ticks"] == 512 and
-                tuple(row[f"admitted_r{n}"] + row[f"rejected_r{n}"] for n in (0, 1)) ==
-                tuple(rate * 256 * row["ticks"] for rate in OFFERS[food]),
-                "offered food differs from registered schedule")
-        require(4 + row["processor_births"] + row["other_births"] ==
-                row["processor_live"] + row["other_live"] + row["deaths"] and
-                row["processor_expiries"] + row["other_expiries"] <= row["deaths"],
-                "contest population accounting disagrees")
-        require(row["processor_descendant_births"] <= row["processor_births"] and
-                row["other_descendant_births"] <= row["other_births"], "invalid descendant birth count")
-        if food.startswith("direct"):
-            require(row["stage_two_batches"] == 0, "direct world unexpectedly converted material")
+    for (_, food, _), row in rows.items():
+        audit_contest(row, OFFERS[food])
     blocks = {}
     for food in OFFERS:
         blocks[food] = []

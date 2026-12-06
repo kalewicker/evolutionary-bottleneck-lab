@@ -2,7 +2,9 @@
 
 #include <array>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 
 namespace {
@@ -64,7 +66,7 @@ void isolated(std::string_view name, const Genome& genome, bool raw) {
 }
 
 struct Condition {
-    const char* name;
+    std::string_view name;
     std::uint32_t direct, raw;
     bool masked;
 };
@@ -116,6 +118,27 @@ void contest(const Programs& programs, std::uint64_t seed, bool swapped, Conditi
               << p.stage_two_batches << ',' << p.absorbed_r0 << ',' << world.counters().deaths << '\n';
 }
 
+void contest_header() {
+    std::cout << "seed,food,swapped,ticks,processor_births,other_births,processor_descendant_births,"
+                 "other_descendant_births,processor_live,other_live,processor_expiries,other_expiries,"
+                 "admitted_r0,rejected_r0,admitted_r1,rejected_r1,stage_two_batches,absorbed_r0,deaths\n";
+}
+
+void run_panel(const Programs& programs) {
+    std::string line;
+    while (std::getline(std::cin, line)) {
+        std::istringstream request(line);
+        std::uint64_t seed;
+        std::string name, opponent, extra;
+        std::uint32_t direct, raw, swapped;
+        require(static_cast<bool>(request >> seed >> name >> direct >> raw >> opponent >> swapped) &&
+                !(request >> extra) && (opponent == "bypass" || opponent == "mask") && swapped <= 1,
+                "expected panel row: seed label R0 R1 opponent orientation");
+        contest(programs, seed, swapped != 0, {name, direct, raw, opponent == "mask"});
+    }
+    require(std::cin.eof(), "could not read panel schedule");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -132,17 +155,18 @@ int main(int argc, char** argv) {
                 isolated("mask", programs.mask, raw);
             }
         } else if (command == "contest") {
-            std::cout << "seed,food,swapped,ticks,processor_births,other_births,processor_descendant_births,"
-                         "other_descendant_births,processor_live,other_live,processor_expiries,other_expiries,"
-                         "admitted_r0,rejected_r0,admitted_r1,rejected_r1,stage_two_batches,absorbed_r0,deaths\n";
+            contest_header();
             for (std::uint64_t seed = 67001; seed <= 67004; ++seed) {
                 for (const auto condition : conditions) {
                     contest(programs, seed, false, condition);
                     contest(programs, seed, true, condition);
                 }
             }
+        } else if (command == "panel") {
+            contest_header();
+            run_panel(programs);
         } else {
-            throw std::invalid_argument("expected isolated or contest");
+            throw std::invalid_argument("expected isolated, contest, or panel");
         }
         return 0;
     } catch (const std::exception& error) {
