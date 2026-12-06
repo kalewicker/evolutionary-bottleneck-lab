@@ -33,4 +33,6 @@ The probe measures processing capacity in raw-only arenas and faithful reproduct
 
 The [B05d static calibration](B05d-001-closeout.md) held the total offered supply at 16 while varying R0 and R1. At 1–4 R0 the bypass produced no births. At 6 and 8 R0 the bypass out-reproduced the processor. The screen nominated no mixed-food dose for confirmation.
 
+The [B05d boundary test](B05d-002-closeout.md) held the offer at 5 R0 + 11 R1. It supported reproduction by both lineages and a processor advantage over the cost-matched mask. The bypass retained a small birth advantage over the processor in every block.
+
 A nonzero `lifespan_ticks` expires an organism before activation once its completed-tick age reaches the lifespan. Expired organisms release occupancy and dissipate their residual energy. Their death record has `cause: lifespan`. The setting persists in checkpoint format 5. The [fixed-lifespan calibration](B05b-002-closeout.md) restored turnover while keeping the original isolated assay and processing loss thresholds.

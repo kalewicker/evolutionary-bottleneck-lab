@@ -30,6 +30,8 @@ E04 left the duplication benefit uncertain at the pilot scale. E05 was deferred 
 
 [B05d-001](B05d-001-closeout.md) screened six static mixed offers with direct-offer and nominal-yield controls. At low R0 the bypass failed to reproduce. At higher R0 the bypass produced more births than the processor. No dose advanced to confirmation. The screen left 5 R0 and 11 R1 as the intervening offer between 4 and 6 R0.
 
+[B05d-002](B05d-002-closeout.md) tested that intervening offer. Both lineages reproduced in each mixed bypass world, and every block fell below the registered 55% processor share. The static supply test leaves the mixed-food population treatment unqualified.
+
 Specify recipe batching and test the full path through uptake, conversion and reproduction. The draft one-batch R1 → R2 → R0 chain yields two R0 for two PROCESS instructions and an ABSORB. At one energy per instruction that cycle consumes at least one more energy than it yields. Select a calibrated recipe schedule only after a functional processor has an advantage over a cost-matched, processing-disabled version under the processing schedule. Include direct-food competition as a reference. Freeze the offered resource schedule and the direct-food sham before branching. Report admitted potential energy, saturation and realized intake as measured outcomes.
 
 ## B09 retention

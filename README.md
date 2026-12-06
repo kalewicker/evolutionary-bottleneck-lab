@@ -76,3 +76,5 @@ The [fixed-lifespan follow-up](docs/B05b-002-closeout.md) restored reproductive 
 The [one-edit bypass fixture](docs/B05c-001-closeout.md) measured a reproductive advantage for bypassing processing on direct food and for retaining processing on raw-only food. The proposed late-phase mix produced the same birth counts as direct food.
 
 The [mixed-food screen](docs/B05d-001-closeout.md) completed 176 worlds. No tested ration both supported bypass reproduction and gave the processor the required advantage over the bypass.
+
+The [boundary test](docs/B05d-002-closeout.md) filled the gap at 5 direct + 11 raw. Both lineages reproduced, and processors accounted for 48.2–49.2% of births against the bypass across four fresh blocks.
