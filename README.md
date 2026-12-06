@@ -72,3 +72,5 @@ The [processing fixture](docs/B05a-001-closeout.md) verified paid two-stage reso
 The [B05 loss calibration](docs/B05b-001-closeout.md) verified the mixed-food transition and its direct-food sham. All dense direct-food worlds saturated before the endpoint.
 
 The [fixed-lifespan follow-up](docs/B05b-002-closeout.md) restored reproductive turnover in all 12 worlds. No world cleared the registered processing-loss floor.
+
+The [one-edit bypass fixture](docs/B05c-001-closeout.md) measured a reproductive advantage for bypassing processing on direct food and for retaining processing on raw-only food. The proposed late-phase mix produced the same birth counts as direct food.

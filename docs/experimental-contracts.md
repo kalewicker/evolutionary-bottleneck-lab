@@ -26,6 +26,8 @@ Before committing to the pilot schedule, benchmark an entire fork-to-report run.
 
 E04 left the duplication benefit uncertain at the pilot scale. E05 was deferred while [B05a-001](B05a-001-closeout.md) verified the batched processing path and matched competition controls. [B05b-001](B05b-001-closeout.md) verified the mixed-food schedule and nominal-yield sham. All direct-food calibration worlds saturated their grids before the endpoint. [B05b-002](B05b-002-closeout.md) restored births with a fixed lifespan and left all settings below the processing-loss gate.
 
+[B05c-001](B05c-001-closeout.md) established a reproductive tradeoff between direct-only and raw-only food using an authored one-edit bypass. The proposed late-phase mix had the same paired birth counts as direct food. Calibrate a mixed offer that favors processing before assigning a mixed-food treatment. The direct-food ancestor loss gate remains open.
+
 Specify recipe batching and test the full path through uptake, conversion and reproduction. The draft one-batch R1 → R2 → R0 chain yields two R0 for two PROCESS instructions and an ABSORB. At one energy per instruction that cycle consumes at least one more energy than it yields. Select a calibrated recipe schedule only after a functional processor has an advantage over a cost-matched, processing-disabled version under the processing schedule. Include direct-food competition as a reference. Freeze the offered resource schedule and the direct-food sham before branching. Report admitted potential energy, saturation and realized intake as measured outcomes.
 
 ## B09 retention

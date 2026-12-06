@@ -13,6 +13,8 @@ The VM counts each material quantum as one unit of potential energy until conver
 
 Founder program 3 inserts two PROCESS instructions before each uptake attempt. Founder program 4 replaces those words with NOP, preserving instruction count and relative branch offsets. It provides a matched ablation in the [B05a competition](B05a-001-closeout.md). Mutation-enabled processing worlds include PROCESS in the instruction sampler. The authored fixtures use mutation off.
 
+Founder program 5 uses a shared uptake routine for copying and division. Program 6 changes one immediate in that routine to skip the two PROCESS instructions. Program 7 replaces the two PROCESS words with NOPs and keeps the original branch behavior. All three have equal genome length. The [B05c competition](B05c-001-closeout.md) measured the execution cost and reproductive consequences of the bypass on direct, mixed and raw-only food.
+
 Checkpoint format 3 persists the materials, counters, recipe feature and raw influx. The production CLI can save and resume processing worlds. Checkpoint format 4 adds the optional genome charge and prospective supply schedule.
 
 ## Loss calibration and transition
