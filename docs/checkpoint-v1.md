@@ -40,3 +40,7 @@ Format 3 retains the magic, VM version 1 and existing world configuration fields
 ## Processing calibration extension
 
 Format 4 retains the format-3 layout through all organism records. It inserts the u32 genome maintenance stride, u32 food schedule code, and u64 completed tick of food schedule assignment before the insertion-policy word and CRC. A schedule code of 0 means fixed offers, 1 means mixed food, and 2 means the nominal-yield sham. A fixed schedule has assignment tick zero. Processing worlds with zero genome maintenance stride and fixed offers retain format 3.
+
+## Lifespan extension
+
+Format 5 retains format 4 and inserts a positive u32 lifespan in ticks between the u64 food schedule assignment tick and the insertion-policy word. A zero genome maintenance stride and fixed food schedule are canonical in this format. Each organism's existing birth tick determines expiry. Processing worlds with lifespan disabled retain their earlier checkpoint formats.
