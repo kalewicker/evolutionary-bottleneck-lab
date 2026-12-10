@@ -130,6 +130,13 @@ def receipts(path, names):
     return {name: sha256(path / name) for name in names}
 
 
+def verify_phase_replay(first, second, full):
+    require((second / FILES[0]).read_bytes() == (full / FILES[0]).read_bytes() and
+            (first / FILES[1]).read_bytes() + (second / FILES[1]).read_bytes() == (full / FILES[1]).read_bytes() and
+            (first / FILES[2]).read_bytes() + (second / FILES[2]).read_bytes().split(b"\n", 1)[1] ==
+            (full / FILES[2]).read_bytes(), "phase checkpoint replay changed the trajectory")
+
+
 def assess_branch(path, anchor, baseline, genomes, swapped, schedule, binary):
     parent = path.parent / "anchor.state"
     early, late, full = (path / label for label in ("early", "late", "full"))
@@ -138,10 +145,7 @@ def assess_branch(path, anchor, baseline, genomes, swapped, schedule, binary):
         replay(binary, parent, PHASE_TICKS, early, schedule)
         replay(binary, early / FILES[0], PHASE_TICKS, late)
         replay(binary, parent, 2 * PHASE_TICKS, full, schedule)
-    require((late / FILES[0]).read_bytes() == (full / FILES[0]).read_bytes() and
-            (early / FILES[1]).read_bytes() + (late / FILES[1]).read_bytes() == (full / FILES[1]).read_bytes() and
-            (early / FILES[2]).read_bytes() + (late / FILES[2]).read_bytes().split(b"\n", 1)[1] ==
-            (full / FILES[2]).read_bytes(), "phase checkpoint replay changed the trajectory")
+    verify_phase_replay(early, late, full)
     policy, early_offer, late_offer = SCHEDULES[schedule]
     middle, middle_metrics, first = audit_phase(early, anchor, baseline, genomes, swapped, policy, early_offer)
     _, _, second = audit_phase(late, middle, middle_metrics, genomes, swapped, policy, late_offer)
