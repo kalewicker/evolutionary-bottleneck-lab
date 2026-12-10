@@ -6,7 +6,7 @@
 
 namespace ebl {
 
-Genome replication_founder(FounderProgram program) {
+Genome replication_founder(FounderProgram program, std::uint16_t uptake_request) {
     Genome code;
     std::map<std::string_view, std::size_t> labels;
     std::vector<std::pair<std::size_t, std::string_view>> branches;
@@ -37,7 +37,7 @@ Genome replication_founder(FounderProgram program) {
         absorb();
     };
 
-    add(Op::li, 0, 0, 32);
+    add(Op::li, 0, static_cast<std::uint8_t>(uptake_request >> 8U), static_cast<std::uint8_t>(uptake_request));
     add(Op::li, 4, 0, 1);
     add(Op::sense, 3, 0, 4); // Self genome length.
     if (program == FounderProgram::foraging) {

@@ -27,7 +27,7 @@ struct Instr {
 };
 
 using Genome = std::vector<Instr>;
-Genome replication_founder(FounderProgram program = FounderProgram::original);
+Genome replication_founder(FounderProgram program = FounderProgram::original, std::uint16_t uptake_request = 32);
 Instr random_instruction(Rng& rng, bool processing = false);
 
 struct Organism {

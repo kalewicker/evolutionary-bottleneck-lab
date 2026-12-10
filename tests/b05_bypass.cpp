@@ -23,18 +23,13 @@ void require(bool condition, const char* reason) {
 }
 
 struct Programs {
-    Genome processor = ebl::replication_founder(FounderProgram::shared_processor);
-    Genome bypass = ebl::replication_founder(FounderProgram::shared_bypass);
-    Genome mask = ebl::replication_founder(FounderProgram::shared_mask);
-};
+    explicit Programs(std::uint16_t uptake_request)
+        : processor(ebl::replication_founder(FounderProgram::shared_processor, uptake_request)),
+          bypass(ebl::replication_founder(FounderProgram::shared_bypass, uptake_request)),
+          mask(ebl::replication_founder(FounderProgram::shared_mask, uptake_request)) {}
 
-void raise_uptake_request(Programs& programs) {
-    const ebl::Instr original{ebl::Op::li, 0, 0, 32};
-    for (auto* genome : {&programs.processor, &programs.bypass, &programs.mask}) {
-        require(genome->front() == original, "unexpected founder feeding request");
-        genome->front().c = 48;
-    }
-}
+    Genome processor, bypass, mask;
+};
 
 void check_edit(const Programs& programs) {
     require(programs.processor.size() == programs.bypass.size() &&
@@ -191,15 +186,13 @@ void trace_panel(const Programs& programs, const char* path, std::uint32_t uptak
     feeding_log.close();
 }
 
-void transition_anchor(Programs& programs, std::string_view seed_text, std::string_view opponent,
+void transition_anchor(const Programs& programs, std::string_view seed_text, std::string_view opponent,
                        std::string_view placement) {
     std::uint64_t seed{};
     const auto end = seed_text.data() + seed_text.size();
     const auto parsed = std::from_chars(seed_text.data(), end, seed);
     require(parsed.ec == std::errc{} && parsed.ptr == end && (opponent == "bypass" || opponent == "mask") &&
             (placement == "0" || placement == "1"), "expected transition-anchor SEED {bypass|mask} {0|1}");
-    raise_uptake_request(programs);
-    check_edit(programs);
     auto world = contest_world(programs, seed, placement == "1", {"direct", 16, 0, opponent == "mask"}, 48);
     for (std::uint64_t tick = 0; tick < 128; ++tick) {
         world.step();
@@ -214,9 +207,10 @@ void transition_anchor(Programs& programs, std::string_view seed_text, std::stri
 
 int main(int argc, char** argv) {
     try {
-        Programs programs;
-        check_edit(programs);
         const std::string_view command = argc >= 2 ? argv[1] : "";
+        const std::uint16_t uptake_request = command == "uptake-panel" || command == "transition-anchor" ? 48 : 32;
+        const Programs programs(uptake_request);
+        check_edit(programs);
         if (command == "isolated" && argc == 2) {
             std::cout << "genotype,food,words,ticks,faithful_birth,instructions,dissipated,"
                          "stage_two_batches,absorbed_r0\n";
@@ -241,8 +235,6 @@ int main(int argc, char** argv) {
         } else if (command == "uptake-panel" && argc == 4) {
             const std::string_view cap = argv[2];
             require(cap == "32" || cap == "48", "uptake panel cap must be 32 or 48");
-            raise_uptake_request(programs);
-            check_edit(programs);
             trace_panel(programs, argv[3], cap == "32" ? 32U : 48U);
         } else if (command == "transition-anchor" && argc == 5) {
             transition_anchor(programs, argv[2], argv[3], argv[4]);
