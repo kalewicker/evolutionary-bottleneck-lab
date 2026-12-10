@@ -80,3 +80,5 @@ The [mixed-food screen](docs/B05d-001-closeout.md) completed 176 worlds. No test
 The [boundary test](docs/B05d-002-closeout.md) filled the gap at 5 direct + 11 raw. Both lineages reproduced, and processors accounted for 48.2–49.2% of births against the bypass across four fresh blocks.
 
 The [feeding diagnosis](docs/B05e-001-closeout.md) replayed the boundary panel. Local raw stock limited about half of processor stage-one calls, while processors reached the uptake ceiling on 99.89% of calls against the bypass.
+
+The [uptake ceiling test](docs/B05f-001-closeout.md) raised the cap from 32 to 48 and passed all four blocks at 5 direct + 11 raw. Processor birth share reached 58.1–59.2% by block, mainly because bypass births fell.
