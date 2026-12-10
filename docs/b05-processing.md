@@ -35,4 +35,6 @@ The [B05d static calibration](B05d-001-closeout.md) held the total offered suppl
 
 The [B05d boundary test](B05d-002-closeout.md) held the offer at 5 R0 + 11 R1. It supported reproduction by both lineages and a processor advantage over the cost-matched mask. The bypass retained a small birth advantage over the processor in every block.
 
+The [local feeding trace](B05e-001-closeout.md) records capped requests, input stock, output room and realized amounts at each valid action in processing worlds. It is an optional host-side observation and is absent from checkpoints. At the boundary dose, stage-two conversion was usually constrained by room in the R0 stock, and processor uptake almost always reached its 32-quantum ceiling.
+
 A nonzero `lifespan_ticks` expires an organism before activation once its completed-tick age reaches the lifespan. Expired organisms release occupancy and dissipate their residual energy. Their death record has `cause: lifespan`. The setting persists in checkpoint format 5. The [fixed-lifespan calibration](B05b-002-closeout.md) restored turnover while keeping the original isolated assay and processing loss thresholds.

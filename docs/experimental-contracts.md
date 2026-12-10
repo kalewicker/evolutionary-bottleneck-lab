@@ -32,6 +32,8 @@ E04 left the duplication benefit uncertain at the pilot scale. E05 was deferred 
 
 [B05d-002](B05d-002-closeout.md) tested that intervening offer. Both lineages reproduced in each mixed bypass world, and every block fell below the registered 55% processor share. The static supply test leaves the mixed-food population treatment unqualified.
 
+[B05e-001](B05e-001-closeout.md) replayed the boundary panel with instruction-level feeding observations. Raw stock frequently constrained conversion, while processor uptake nearly always reached its ceiling. Any test of higher effective uptake needs the same genotype controls and a new prospective registration.
+
 Specify recipe batching and test the full path through uptake, conversion and reproduction. The draft one-batch R1 → R2 → R0 chain yields two R0 for two PROCESS instructions and an ABSORB. At one energy per instruction that cycle consumes at least one more energy than it yields. Select a calibrated recipe schedule only after a functional processor has an advantage over a cost-matched, processing-disabled version under the processing schedule. Include direct-food competition as a reference. Freeze the offered resource schedule and the direct-food sham before branching. Report admitted potential energy, saturation and realized intake as measured outcomes.
 
 ## B09 retention
