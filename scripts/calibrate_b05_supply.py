@@ -75,7 +75,7 @@ def assess_block(rows, direct, seed):
     return {"seed": seed, "comparisons": pairs, "gates": gates, "eligible": all(gates.values())}
 
 
-def assess_phase(root, name, seeds, doses, binary=None):
+def assess_phase(root, name, seeds, doses, binary=None, *, fixture_args=("panel",)):
     plan = schedule(seeds, doses)
     plan_path, csv_path, stderr_path = (root / f"{name}.{extension}" for extension in ("plan", "csv", "stderr"))
     expected_schedule = schedule_text(plan)
@@ -83,7 +83,7 @@ def assess_phase(root, name, seeds, doses, binary=None):
         with plan_path.open("x", encoding="utf-8") as planned:
             planned.write(expected_schedule)
         with plan_path.open("rb") as planned, csv_path.open("xb") as data, stderr_path.open("xb") as errors:
-            subprocess.run([binary, "panel"], check=True, stdin=planned, stdout=data, stderr=errors, timeout=60)
+            subprocess.run([binary, *fixture_args], check=True, stdin=planned, stdout=data, stderr=errors, timeout=60)
     require(plan_path.read_text(encoding="utf-8") == expected_schedule, "schedule differs from registration")
     rows = read_rows(csv_path, ("seed", "food", "swapped"))
     require(rows.keys() == plan.keys(), "contest inventory differs from registration")

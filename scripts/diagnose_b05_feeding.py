@@ -15,11 +15,11 @@ from run_segments import require, sha256, staged_json
 REGISTRATION = Path(__file__).resolve().parents[1] / "protocols" / "B05e-001.md"
 FIELDS = ("seed", "food", "swapped", "tick", "entity", "founder", "action", "requested", "input_stock",
           "output_room", "amount")
-# Input and output quanta per unit of work, effective request in the authored program.
-ACTIONS = {"absorb": (1, 1, 32), "process-r1": (4, 3, 16), "process-r2": (3, 2, 16)}
+# Input and output quanta per unit of work.
+ACTIONS = {"absorb": (1, 1), "process-r1": (4, 3), "process-r2": (3, 2)}
 
 
-def audit_trace(path, rows):
+def audit_trace(path, rows, *, uptake_cap=32):
     counts = defaultdict(Counter)
     last_tick = {}
     founders = {}
@@ -39,7 +39,8 @@ def audit_trace(path, rows):
             processor = ((founder - 1) % 2 == 0) != bool(swap)
             action = row["action"]
             require(action in ACTIONS and (processor or action == "absorb"), "unexpected action for lineage")
-            consumed, produced, expected_request = ACTIONS[action]
+            consumed, produced = ACTIONS[action]
+            expected_request = uptake_cap if action == "absorb" else 16
             require(request == expected_request and 0 <= stock <= 256 and
                     0 <= room <= (1024 if action == "absorb" else 256), "feeding request or stock out of bounds")
             by_input, by_output = stock // consumed, room // produced
@@ -47,9 +48,12 @@ def audit_trace(path, rows):
             input_limited = amount < request and amount == by_input
             output_limited = amount < request and amount == by_output
             lineage = "processor" if processor else "other"
-            counts[world, lineage, action].update(calls=1, requested=request, realized=amount,
-                                                  input_limited=int(input_limited), output_limited=int(output_limited),
-                                                  tied=int(input_limited and output_limited), zero=int(amount == 0))
+            observed = counts[world, lineage, action]
+            observed.update(calls=1, requested=request, realized=amount, input_limited=int(input_limited),
+                            output_limited=int(output_limited), tied=int(input_limited and output_limited),
+                            zero=int(amount == 0))
+            if action == "absorb" and amount > 32:
+                observed["above_32"] += 1
     return counts
 
 

@@ -27,6 +27,14 @@ struct Programs {
     Genome mask = ebl::replication_founder(FounderProgram::shared_mask);
 };
 
+void raise_uptake_request(Programs& programs) {
+    const ebl::Instr original{ebl::Op::li, 0, 0, 32};
+    for (auto* genome : {&programs.processor, &programs.bypass, &programs.mask}) {
+        require(genome->front() == original, "unexpected founder feeding request");
+        genome->front().c = 48;
+    }
+}
+
 void check_edit(const Programs& programs) {
     require(programs.processor.size() == programs.bypass.size() &&
             programs.processor.size() == programs.mask.size(), "bypass fixture changed genome length");
@@ -86,7 +94,7 @@ std::string_view action_name(ebl::FeedingAction action) {
 }
 
 void contest(const Programs& programs, std::uint64_t seed, bool swapped, Condition condition,
-             std::ostream* feeding_log = nullptr) {
+             std::ostream* feeding_log = nullptr, std::uint32_t uptake_cap = 32) {
     ebl::WorldConfig cfg;
     cfg.width = cfg.height = 16;
     cfg.founders = 4;
@@ -95,6 +103,7 @@ void contest(const Programs& programs, std::uint64_t seed, bool swapped, Conditi
     cfg.lifespan_ticks = 192;
     cfg.influx = condition.direct;
     cfg.influx_r1 = condition.raw;
+    cfg.uptake_cap = uptake_cap;
     const auto& other = condition.masked ? programs.mask : programs.bypass;
     const auto is_processor = [swapped](ebl::EntityId id) { return ((id - 1) % 2 == 0) != swapped; };
     const std::array genomes{swapped ? other : programs.processor, swapped ? programs.processor : other,
@@ -149,7 +158,7 @@ void contest_header() {
                  "admitted_r0,rejected_r0,admitted_r1,rejected_r1,stage_two_batches,absorbed_r0,deaths\n";
 }
 
-void run_panel(const Programs& programs, std::ostream* feeding_log = nullptr) {
+void run_panel(const Programs& programs, std::ostream* feeding_log = nullptr, std::uint32_t uptake_cap = 32) {
     std::string line;
     while (std::getline(std::cin, line)) {
         std::istringstream request(line);
@@ -159,16 +168,26 @@ void run_panel(const Programs& programs, std::ostream* feeding_log = nullptr) {
         require(static_cast<bool>(request >> seed >> name >> direct >> raw >> opponent >> swapped) &&
                 !(request >> extra) && (opponent == "bypass" || opponent == "mask") && swapped <= 1,
                 "expected panel row: seed label R0 R1 opponent orientation");
-        contest(programs, seed, swapped != 0, {name, direct, raw, opponent == "mask"}, feeding_log);
+        contest(programs, seed, swapped != 0, {name, direct, raw, opponent == "mask"}, feeding_log, uptake_cap);
     }
     require(std::cin.eof(), "could not read panel schedule");
+}
+
+void trace_panel(const Programs& programs, const char* path, std::uint32_t uptake_cap = 32) {
+    std::ofstream feeding_log;
+    feeding_log.exceptions(std::ios::failbit | std::ios::badbit);
+    feeding_log.open(path);
+    feeding_log << "seed,food,swapped,tick,entity,founder,action,requested,input_stock,output_room,amount\n";
+    contest_header();
+    run_panel(programs, &feeding_log, uptake_cap);
+    feeding_log.close();
 }
 
 } // namespace
 
 int main(int argc, char** argv) {
     try {
-        const Programs programs;
+        Programs programs;
         check_edit(programs);
         const std::string_view command = argc >= 2 ? argv[1] : "";
         if (command == "isolated" && argc == 2) {
@@ -191,15 +210,15 @@ int main(int argc, char** argv) {
             contest_header();
             run_panel(programs);
         } else if (command == "trace-panel" && argc == 3) {
-            std::ofstream feeding_log;
-            feeding_log.exceptions(std::ios::failbit | std::ios::badbit);
-            feeding_log.open(argv[2]);
-            feeding_log << "seed,food,swapped,tick,entity,founder,action,requested,input_stock,output_room,amount\n";
-            contest_header();
-            run_panel(programs, &feeding_log);
-            feeding_log.close();
+            trace_panel(programs, argv[2]);
+        } else if (command == "uptake-panel" && argc == 4) {
+            const std::string_view cap = argv[2];
+            require(cap == "32" || cap == "48", "uptake panel cap must be 32 or 48");
+            raise_uptake_request(programs);
+            check_edit(programs);
+            trace_panel(programs, argv[3], cap == "32" ? 32U : 48U);
         } else {
-            throw std::invalid_argument("expected isolated, contest, panel, or trace-panel PATH");
+            throw std::invalid_argument("expected isolated, contest, panel, trace-panel PATH, or uptake-panel CAP PATH");
         }
         return 0;
     } catch (const std::exception& error) {
