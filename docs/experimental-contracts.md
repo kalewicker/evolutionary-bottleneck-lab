@@ -40,6 +40,8 @@ E04 left the duplication benefit uncertain at the pilot scale. E05 was deferred 
 
 [B05h-001](B05h-001-closeout.md) tested delayed reversal over a second window at the final ration. The processor's share increased in every block and stayed below parity. The evidence bounds the staged result to 512 ticks at the final ration. A separate design would be needed to attribute the difference from the static fixture to inherited state.
 
+[B05i-001](B05i-001-closeout.md) measured one-generation access to viable processing loss from the authored cap-48 parent. Native proposals include faster loss genomes, with most faster draws arising from either of two single deletions. Accepted births, lineage spread and population-level loss eligibility remain separate measurements.
+
 Specify recipe batching and test the full path through uptake, conversion and reproduction. The draft one-batch R1 → R2 → R0 chain yields two R0 for two PROCESS instructions and an ABSORB. At one energy per instruction that cycle consumes at least one more energy than it yields. Select a calibrated recipe schedule only after a functional processor has an advantage over a cost-matched, processing-disabled version under the processing schedule. Include direct-food competition as a reference. Freeze the offered resource schedule and the direct-food sham before branching. Report admitted potential energy, saturation and realized intake as measured outcomes.
 
 ## B09 retention

@@ -51,4 +51,6 @@ Schedule assignment and the activation tick persist in the checkpoint. Existing 
 
 The [continuation diagnosis](B05h-001-closeout.md) held the final offers through tick 896, matching the static fixture's 512-tick exposure. Processor birth share improved across all four layout blocks and fell below 50% in each. The bypass also produced more births per activation in each mixed block.
 
+The [native mutation assay](B05i-001-closeout.md) runs the shared pathway arenas at cap 48 and maintenance stride 32. Deleting either PROCESS instruction preserved direct-food reproduction and removed raw-derived uptake in both arenas. The ordinary kernel produced faster viable loss proposals in each of four fixed draw streams.
+
 A nonzero `lifespan_ticks` expires an organism before activation once its completed-tick age reaches the lifespan. Expired organisms release occupancy and dissipate their residual energy. Their death record has `cause: lifespan`. The setting persists in checkpoint format 5. The [fixed-lifespan calibration](B05b-002-closeout.md) restored turnover while keeping the original isolated assay and processing loss thresholds.

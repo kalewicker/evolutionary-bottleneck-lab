@@ -86,3 +86,5 @@ The [uptake ceiling test](docs/B05f-001-closeout.md) raised the cap from 32 to 4
 In the [staged transition](docs/B05g-001-closeout.md), mixed food raised the processor's late birth share by 2.1–5.4 percentage points over the yield sham. Its share reached 33.2–38.6%, below the 55% gate in all four blocks.
 
 The [delayed reversal diagnosis](docs/B05h-001-closeout.md) continued every staged branch to 512 ticks at its final ration. Processor birth share reached 40.4–47.4% in the added window. The bypass stayed ahead in every block.
+
+The [native mutation assay](docs/B05i-001-closeout.md) found 257 viable processing-loss proposals among 32,768 draws from the cap-48 processor. Of those, 109 reproduced faster in isolation. Two single-instruction deletions accounted for 89 of the faster draws.
