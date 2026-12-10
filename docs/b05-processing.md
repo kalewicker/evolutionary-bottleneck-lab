@@ -39,4 +39,14 @@ The [local feeding trace](B05e-001-closeout.md) records capped requests, input s
 
 The [uptake ceiling test](B05f-001-closeout.md) used a 48-quantum request for all three authored programs and tested caps 32 and 48. The higher cap passed the static competition gates at 5 R0 + 11 R1. The paired direct-only controls show that higher uptake also reduced bypass births at low direct supply without raw food.
 
+The [staged transition](B05g-001-closeout.md) adds three prospective schedules available through `resume --food-schedule`. Each phase uses the same 256-tick window as the earlier fixture.
+
+| Schedule | First phase (R0, R1) | Second phase (R0, R1) |
+|---|---:|---:|
+| `mixed-5-11` | (12, 4) | (5, 11) |
+| `yield-sham-5-11` | (14, 0) | (11, 0) |
+| `direct-match-5-11` | (12, 0) | (5, 0) |
+
+Schedule assignment and the activation tick persist in the checkpoint. Existing `mixed` and `yield-sham` checkpoints replay with their original doses. All 48 staged branches replayed exactly, and the cap-48 mixed arm fell short of the late processor share threshold in every block.
+
 A nonzero `lifespan_ticks` expires an organism before activation once its completed-tick age reaches the lifespan. Expired organisms release occupancy and dissipate their residual energy. Their death record has `cause: lifespan`. The setting persists in checkpoint format 5. The [fixed-lifespan calibration](B05b-002-closeout.md) restored turnover while keeping the original isolated assay and processing loss thresholds.

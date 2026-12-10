@@ -82,3 +82,5 @@ The [boundary test](docs/B05d-002-closeout.md) filled the gap at 5 direct + 11 r
 The [feeding diagnosis](docs/B05e-001-closeout.md) replayed the boundary panel. Local raw stock limited about half of processor stage-one calls, while processors reached the uptake ceiling on 99.89% of calls against the bypass.
 
 The [uptake ceiling test](docs/B05f-001-closeout.md) raised the cap from 32 to 48 and passed all four blocks at 5 direct + 11 raw. Processor birth share reached 58.1–59.2% by block, mainly because bypass births fell.
+
+In the [staged transition](docs/B05g-001-closeout.md), mixed food raised the processor's late birth share by 2.1–5.4 percentage points over the yield sham. Its share reached 33.2–38.6%, below the 55% gate in all four blocks.
