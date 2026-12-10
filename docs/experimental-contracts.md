@@ -38,6 +38,8 @@ E04 left the duplication benefit uncertain at the pilot scale. E05 was deferred 
 
 [B05g-001](B05g-001-closeout.md) tested the transition from common direct-food checkpoints. The mixed schedule increased late processor birth share relative to the nominal-yield sham in every layout. It fell below the 55% floor in all four blocks. The staged supply and evolved direct-food loss baseline remain unqualified for E06.
 
+[B05h-001](B05h-001-closeout.md) tested delayed reversal over a second window at the final ration. The processor's share increased in every block and stayed below parity. The evidence bounds the staged result to 512 ticks at the final ration. A separate design would be needed to attribute the difference from the static fixture to inherited state.
+
 Specify recipe batching and test the full path through uptake, conversion and reproduction. The draft one-batch R1 → R2 → R0 chain yields two R0 for two PROCESS instructions and an ABSORB. At one energy per instruction that cycle consumes at least one more energy than it yields. Select a calibrated recipe schedule only after a functional processor has an advantage over a cost-matched, processing-disabled version under the processing schedule. Include direct-food competition as a reference. Freeze the offered resource schedule and the direct-food sham before branching. Report admitted potential energy, saturation and realized intake as measured outcomes.
 
 ## B09 retention

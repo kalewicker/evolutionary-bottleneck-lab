@@ -49,4 +49,6 @@ The [staged transition](B05g-001-closeout.md) adds three prospective schedules a
 
 Schedule assignment and the activation tick persist in the checkpoint. Existing `mixed` and `yield-sham` checkpoints replay with their original doses. All 48 staged branches replayed exactly, and the cap-48 mixed arm fell short of the late processor share threshold in every block.
 
+The [continuation diagnosis](B05h-001-closeout.md) held the final offers through tick 896, matching the static fixture's 512-tick exposure. Processor birth share improved across all four layout blocks and fell below 50% in each. The bypass also produced more births per activation in each mixed block.
+
 A nonzero `lifespan_ticks` expires an organism before activation once its completed-tick age reaches the lifespan. Expired organisms release occupancy and dissipate their residual energy. Their death record has `cause: lifespan`. The setting persists in checkpoint format 5. The [fixed-lifespan calibration](B05b-002-closeout.md) restored turnover while keeping the original isolated assay and processing loss thresholds.
