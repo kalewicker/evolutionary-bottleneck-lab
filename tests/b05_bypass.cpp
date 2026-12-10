@@ -1,6 +1,7 @@
 #include "ebl/world.hpp"
 
 #include <array>
+#include <charconv>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -93,8 +94,8 @@ std::string_view action_name(ebl::FeedingAction action) {
     throw std::logic_error("unknown feeding action");
 }
 
-void contest(const Programs& programs, std::uint64_t seed, bool swapped, Condition condition,
-             std::ostream* feeding_log = nullptr, std::uint32_t uptake_cap = 32) {
+ebl::World contest_world(const Programs& programs, std::uint64_t seed, bool swapped, Condition condition,
+                         std::uint32_t uptake_cap) {
     ebl::WorldConfig cfg;
     cfg.width = cfg.height = 16;
     cfg.founders = 4;
@@ -105,10 +106,17 @@ void contest(const Programs& programs, std::uint64_t seed, bool swapped, Conditi
     cfg.influx_r1 = condition.raw;
     cfg.uptake_cap = uptake_cap;
     const auto& other = condition.masked ? programs.mask : programs.bypass;
-    const auto is_processor = [swapped](ebl::EntityId id) { return ((id - 1) % 2 == 0) != swapped; };
     const std::array genomes{swapped ? other : programs.processor, swapped ? programs.processor : other,
                              swapped ? other : programs.processor, swapped ? programs.processor : other};
-    ebl::World world(cfg, seed, std::span<const Genome>(genomes));
+    return ebl::World(cfg, seed, std::span<const Genome>(genomes));
+}
+
+void contest(const Programs& programs, std::uint64_t seed, bool swapped, Condition condition,
+             std::ostream* feeding_log = nullptr, std::uint32_t uptake_cap = 32) {
+    auto world = contest_world(programs, seed, swapped, condition, uptake_cap);
+    const auto& cfg = world.config();
+    const auto& other = condition.masked ? programs.mask : programs.bypass;
+    const auto is_processor = [swapped](ebl::EntityId id) { return ((id - 1) % 2 == 0) != swapped; };
     std::array<std::uint64_t, 2> births{}, descendant_births{}, live{}, lifespan_deaths{};
     std::vector<ebl::LifecycleEvent> events;
     std::vector<ebl::FeedingEvent> feeding;
@@ -183,6 +191,25 @@ void trace_panel(const Programs& programs, const char* path, std::uint32_t uptak
     feeding_log.close();
 }
 
+void transition_anchor(Programs& programs, std::string_view seed_text, std::string_view opponent,
+                       std::string_view placement) {
+    std::uint64_t seed{};
+    const auto end = seed_text.data() + seed_text.size();
+    const auto parsed = std::from_chars(seed_text.data(), end, seed);
+    require(parsed.ec == std::errc{} && parsed.ptr == end && (opponent == "bypass" || opponent == "mask") &&
+            (placement == "0" || placement == "1"), "expected transition-anchor SEED {bypass|mask} {0|1}");
+    raise_uptake_request(programs);
+    check_edit(programs);
+    auto world = contest_world(programs, seed, placement == "1", {"direct", 16, 0, opponent == "mask"}, 48);
+    for (std::uint64_t tick = 0; tick < 128; ++tick) {
+        world.step();
+        require(world.balanced(), "transition anchor energy ledger drifted");
+    }
+    const auto bytes = world.checkpoint();
+    std::cout.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    require(static_cast<bool>(std::cout.flush()), "could not write transition anchor");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -217,8 +244,10 @@ int main(int argc, char** argv) {
             raise_uptake_request(programs);
             check_edit(programs);
             trace_panel(programs, argv[3], cap == "32" ? 32U : 48U);
+        } else if (command == "transition-anchor" && argc == 5) {
+            transition_anchor(programs, argv[2], argv[3], argv[4]);
         } else {
-            throw std::invalid_argument("expected isolated, contest, panel, trace-panel PATH, or uptake-panel CAP PATH");
+            throw std::invalid_argument("expected isolated, contest, panel, trace-panel, uptake-panel, or transition-anchor");
         }
         return 0;
     } catch (const std::exception& error) {

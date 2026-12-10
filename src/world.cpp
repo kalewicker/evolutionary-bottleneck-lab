@@ -36,6 +36,21 @@ bool roll(Rng& rng, std::uint32_t ppm) {
     return ppm > 0 && rng.bounded(1'000'000) < ppm;
 }
 
+struct FoodOffer {
+    std::uint32_t direct, raw;
+};
+
+using FoodTransition = std::array<FoodOffer, 2>;
+
+constexpr std::array food_transitions{
+    FoodTransition{FoodOffer{12, 4}, FoodOffer{8, 8}},  // mixed
+    FoodTransition{FoodOffer{14, 0}, FoodOffer{12, 0}}, // yield_sham
+    FoodTransition{FoodOffer{12, 4}, FoodOffer{5, 11}}, // mixed_5_11
+    FoodTransition{FoodOffer{14, 0}, FoodOffer{11, 0}}, // yield_sham_5_11
+    FoodTransition{FoodOffer{12, 0}, FoodOffer{5, 0}},  // direct_match_5_11
+};
+static_assert(food_transitions.size() == static_cast<std::size_t>(FoodSchedule::direct_match_5_11));
+
 } // namespace
 
 Instr random_instruction(Rng& rng, bool processing) {
@@ -163,9 +178,9 @@ bool World::process(Cell& cell, std::uint8_t recipe, std::uint32_t requested, Fe
 }
 
 void World::assign_food_schedule(FoodSchedule schedule) {
+    const auto index = static_cast<std::size_t>(schedule);
     if (!config_.processing_enabled || config_.influx != 16 || config_.influx_r1 != 0 ||
-        food_schedule_ != FoodSchedule::fixed ||
-        (schedule != FoodSchedule::mixed && schedule != FoodSchedule::yield_sham)) {
+        food_schedule_ != FoodSchedule::fixed || index == 0 || index > food_transitions.size()) {
         throw std::invalid_argument("food transition requires a fixed direct offer of 16 R0 and processing enabled");
     }
     food_schedule_ = schedule;
@@ -179,13 +194,11 @@ void World::step(std::vector<LifecycleEvent>* events, std::vector<FeedingEvent>*
     auto offered_r0 = config_.influx;
     auto offered_r1 = config_.influx_r1;
     if (food_schedule_ != FoodSchedule::fixed) {
-        const auto replaced = tick_ - food_transition_tick_ < food_transition_window ? 4U : 8U;
-        if (food_schedule_ == FoodSchedule::mixed) {
-            offered_r0 -= replaced;
-            offered_r1 = replaced;
-        } else {
-            offered_r0 -= replaced / 2U;
-        }
+        const auto index = static_cast<std::size_t>(food_schedule_) - 1;
+        const auto phase = tick_ - food_transition_tick_ < food_transition_window ? 0U : 1U;
+        const auto offer = food_transitions[index][phase];
+        offered_r0 = offer.direct;
+        offered_r1 = offer.raw;
     }
     for (std::uint32_t i = 0; i < cells_.size(); ++i) {
         auto& cell = cells_[i];

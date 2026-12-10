@@ -68,7 +68,9 @@ struct Counters {
 };
 
 enum class InsertionPolicy : std::uint8_t { ordinary, random_block, duplication };
-enum class FoodSchedule : std::uint8_t { fixed, mixed, yield_sham };
+enum class FoodSchedule : std::uint8_t {
+    fixed = 0, mixed = 1, yield_sham = 2, mixed_5_11 = 3, yield_sham_5_11 = 4, direct_match_5_11 = 5
+};
 inline constexpr std::uint64_t food_transition_window = 256;
 enum class DivisionOutcome { born, invalid_length, unaffordable };
 

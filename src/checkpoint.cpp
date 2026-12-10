@@ -297,7 +297,7 @@ World World::restore(std::span<const std::uint8_t> bytes) {
             }
         } else {
             if (world.food_transition_tick_ > tick ||
-                schedule > static_cast<std::uint32_t>(FoodSchedule::yield_sham)) {
+                schedule > static_cast<std::uint32_t>(FoodSchedule::direct_match_5_11)) {
                 invalid("invalid food transition in checkpoint");
             }
             const auto start = world.food_transition_tick_;

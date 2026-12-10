@@ -2,12 +2,14 @@
 """Run and audit the B05 loss calibration and fixed transition fixture."""
 
 import argparse
+from dataclasses import dataclass
 from fractions import Fraction
 import json
 from pathlib import Path
 import struct
 import subprocess
 import tempfile
+import zlib
 
 from check_b01_population import Pcg
 from run_segments import (FILES, event_records, read_json, registration_at,
@@ -19,25 +21,49 @@ ARENA_SEEDS = (62001, 62002)
 ERRORS = (OSError, ValueError, RuntimeError, KeyError, TypeError, struct.error, subprocess.SubprocessError)
 
 
-def decode(path):
+@dataclass(frozen=True)
+class ProcessingCheckpoint:
+    config: dict[str, int]
+    tick: int
+    next_id: int
+    genomes: dict[int, bytes]
+    ancestry: dict[int, tuple[int, int, int]]
+    maintenance: int
+    schedule: int
+    activation: int
+    material: tuple[int, ...]
+    lifespan: int
+
+    @property
+    def offer(self):
+        return self.material[0] + self.material[1], self.material[2] + self.material[3]
+
+
+def read_processing_checkpoint(path):
     raw = path.read_bytes()
     magic, version, vm = struct.unpack_from("<8sII", raw)
     require((magic, vm) == (b"EBLSTATE", 1) and version in (3, 4, 5), "expected processing checkpoint")
-    width, height = struct.unpack_from("<II", raw, 16)
-    tick, = struct.unpack_from("<Q", raw, 84)
+    checksum, = struct.unpack_from("<I", raw, len(raw) - 4)
+    require(zlib.crc32(raw[:-4]) == checksum, "processing checkpoint checksum differs")
+    fields = ("width height founders quantum max_genome max_memory_words founder_energy child_energy energy_cap "
+              "resource_cap influx source_stride uptake_cap point_ppm insert_ppm delete_ppm influx_r1").split()
+    config = dict(zip(fields, struct.unpack_from("<17I", raw, 16), strict=True))
+    tick, next_id = struct.unpack_from("<QQ", raw, 84)
     material = struct.unpack_from("<7Q", raw, 220)
-    offset = 276 + 24 * width * height
+    offset = 276 + 24 * config["width"] * config["height"]
     count, = struct.unpack_from("<I", raw, offset)
     offset += 4
-    genomes = {}
+    genomes, ancestry = {}, {}
     for _ in range(count):
-        entity, = struct.unpack_from("<Q", raw, offset)
+        entity, parent, founder, born_at = struct.unpack_from("<4Q", raw, offset)
+        ancestry[entity] = (parent, founder, born_at)
         offset += 80
         for field in range(4):
             length, = struct.unpack_from("<I", raw, offset)
+            start = offset + 4
+            offset = start + 4 * length
             if field == 2:
-                genomes[entity] = length
-            offset += 4 + 4 * length
+                genomes[entity] = raw[start:offset]
     maintenance, schedule, activation = (0, 0, 0)
     if version >= 4:
         maintenance, schedule, activation = struct.unpack_from("<IIQ", raw, offset)
@@ -48,8 +74,15 @@ def decode(path):
         require(lifespan > 0, "invalid checkpoint lifespan")
         offset += 4
     require(offset + 8 == len(raw) and len(genomes) == count, "processing inventory length differs")
-    offer = (material[0] + material[1], material[2] + material[3])
-    return tick, genomes, maintenance, schedule, activation, offer, material, lifespan
+    return ProcessingCheckpoint(config, tick, next_id, genomes, ancestry, maintenance, schedule, activation,
+                                material, lifespan)
+
+
+def decode(path):
+    state = read_processing_checkpoint(path)
+    lengths = {entity: len(genome) // 4 for entity, genome in state.genomes.items()}
+    return (state.tick, lengths, state.maintenance, state.schedule, state.activation, state.offer,
+            state.material, state.lifespan)
 
 
 def observe(report, checkpoint, count, seed):
@@ -85,7 +118,7 @@ def launch(binary, *args):
     return subprocess.run([binary, *args], capture_output=True, check=True, timeout=60).stdout
 
 
-def transition_fixture(binary, root):
+def transition_fixture(binary, root, *, boundary_schedules=False):
     root.mkdir()
     config = root / "world.toml"
     config.write_text("schema_version = 1\nseed = 61001\nfounder_program = 3\nticks = 128\n"
@@ -98,6 +131,10 @@ def transition_fixture(binary, root):
     modes = (("fixed", 0, ((16, 0), (16, 0))),
              ("mixed", 1, ((12, 4), (8, 8))),
              ("yield-sham", 2, ((14, 0), (12, 0))))
+    if boundary_schedules:
+        modes += (("mixed-5-11", 3, ((12, 4), (5, 11))),
+                  ("yield-sham-5-11", 4, ((14, 0), (11, 0))),
+                  ("direct-match-5-11", 5, ((12, 0), (5, 0))))
     for name, policy, rates in modes:
         folder = root / name
         folder.mkdir()
@@ -120,7 +157,7 @@ def transition_fixture(binary, root):
             measured = tuple(a-b for a, b in zip(offer, prior_offer))
             require(measured == tuple(r * 256 * 64 for r in rate), "prospective food offer differs")
             prior_offer = offer
-        require(not policy or policy != 1 or material[5] > 0, "mixed fixture failed to process")
+        require((material[5] > 0) == any(raw for _, raw in rates), "fixture conversion differs from its food offer")
         summary[name] = {"offer": list(offer), "material_counters": list(material), "live": len(genomes)}
     return summary
 
@@ -223,7 +260,7 @@ def main():
     binary = args.binary.resolve(strict=True)
     if args.transition_only:
         with tempfile.TemporaryDirectory(prefix="ebl-b05-transition-") as folder:
-            transition_fixture(binary, Path(folder) / "transition")
+            transition_fixture(binary, Path(folder) / "transition", boundary_schedules=True)
         print("Verified the matched B05 food schedules and replay at the phase boundary.")
         return
     if not args.out:

@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 namespace {
 namespace fs = std::filesystem;
@@ -191,6 +192,23 @@ std::uint64_t parse_ticks(std::string_view text) {
     return value;
 }
 
+ebl::FoodSchedule parse_food_schedule(std::string_view name) {
+    using ebl::FoodSchedule;
+    constexpr std::pair<std::string_view, FoodSchedule> schedules[]{
+        {"mixed", FoodSchedule::mixed},
+        {"yield-sham", FoodSchedule::yield_sham},
+        {"mixed-5-11", FoodSchedule::mixed_5_11},
+        {"yield-sham-5-11", FoodSchedule::yield_sham_5_11},
+        {"direct-match-5-11", FoodSchedule::direct_match_5_11},
+    };
+    for (const auto& [label, schedule] : schedules) {
+        if (name == label) {
+            return schedule;
+        }
+    }
+    throw std::invalid_argument("unknown food schedule");
+}
+
 std::optional<fs::path> parse_events(int argc, char** argv, int next) {
     if (argc == next) {
         return std::nullopt;
@@ -287,12 +305,7 @@ std::optional<int> replay_command(int argc, char** argv) {
             next += 2;
         }
         if (argc >= next + 2 && std::string_view(argv[next]) == "--food-schedule") {
-            const std::string_view schedule(argv[next + 1]);
-            if (schedule != "mixed" && schedule != "yield-sham") {
-                throw std::invalid_argument("unknown food schedule");
-            }
-            world.assign_food_schedule(schedule == "mixed" ? ebl::FoodSchedule::mixed
-                                                           : ebl::FoodSchedule::yield_sham);
+            world.assign_food_schedule(parse_food_schedule(argv[next + 1]));
             next += 2;
         }
         advance(world, ticks, argv[7], parse_events(argc, argv, next));
