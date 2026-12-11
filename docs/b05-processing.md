@@ -59,4 +59,6 @@ The [native direct-food panel](B05k-001-closeout.md) traced both exact deletions
 
 The full retention census used `b05-probe --entities 256` on the saved 16 × 16 populations. This covered every living organism and replayed the original sample with the same sampling seed. The census decline stayed below 25 points in every layout. [Census results](B05l-001-closeout.md)
 
+The fixed continuation resumed those eight worlds on direct food and ran full censuses every 256 ticks through tick 2560. Three native layouts lost 30.0–42.8 points relative to tick 256. The fourth lost 13.9 points. Two exact deletion origins met the late establishment criterion at the extended endpoint. [Continuation results](B05m-001-closeout.md)
+
 A nonzero `lifespan_ticks` expires an organism before activation once its completed-tick age reaches the lifespan. Expired organisms release occupancy and dissipate their residual energy. Their death record has `cause: lifespan`. The setting persists in checkpoint format 5. The [fixed-lifespan calibration](B05b-002-closeout.md) restored turnover while keeping the original isolated assay and processing loss thresholds.

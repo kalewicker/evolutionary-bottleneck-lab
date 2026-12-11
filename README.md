@@ -94,3 +94,5 @@ In the [rare-founder competition](docs/B05j-001-closeout.md), each deletion esta
 In the [native direct-food panel](docs/B05k-001-closeout.md), both deletions arose without seeding and survived to the endpoint. One of four native worlds met the processing-loss criterion, below the four-world requirement.
 
 The full retention census found declines of 10.2–18.1 percentage points across those four native worlds. The layout with the passing 26.7-point sample had an 18.1-point census decline. [Census results](docs/B05l-001-closeout.md)
+
+Continuing all eight worlds to tick 2560 brought three of four native worlds past the 25-point loss threshold. All four mutation-off controls passed. The extension fell short of the four-world requirement. [Continuation results](docs/B05m-001-closeout.md)
