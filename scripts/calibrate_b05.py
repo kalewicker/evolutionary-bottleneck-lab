@@ -87,11 +87,12 @@ def decode(path):
             state.material, state.lifespan)
 
 
-def observe(report, checkpoint, count, seed):
+def observe(report, checkpoint, count, seed, *, uptake_cap=None):
     tick, genomes, stride, *_ = decode(checkpoint)
     require((report["schema"], report["assay"], report["tick"], report["population"], report["seed"],
              report["requested"], report["maintenance_stride"]) ==
             (1, "b05-pathway-v1", tick, len(genomes), seed, count, stride), "probe inputs disagree")
+    require(report.get("uptake_cap") == uptake_cap, "probe uptake cap disagrees")
     rng = Pcg(seed, 4)
     ids = sorted(genomes)
     sampled = min(count, len(ids))
@@ -114,6 +115,16 @@ def observe(report, checkpoint, count, seed):
         retained += reproduced and pathway
     return {"sampled": sampled, "direct_viable": viable, "retained_processing": retained,
             "population": len(genomes)}
+
+
+def measurable_loss(windows):
+    reference, endpoint = windows[0], windows[-1]
+    if not (all(row["status"] == "observed" for row in windows) and
+            all(row["direct_viable"] >= 16 and row["descendant_births"] >= 16 for row in (reference, endpoint))):
+        return False
+    start = Fraction(reference["retained_processing"], reference["direct_viable"])
+    end = Fraction(endpoint["retained_processing"], endpoint["direct_viable"])
+    return start >= Fraction(3, 4) and start - end >= Fraction(1, 4)
 
 
 def launch(binary, *args):
@@ -242,14 +253,7 @@ def run_world(root, binary, protocol, index, seed, stride):
                 row.update(status="failed", detail=str(error))
         staged_json(folder / f"tick-{tick}.json", row)
         rows.append(row)
-    anchor, endpoint = rows[0], rows[-1]
-    qualified = False
-    if (all(row["status"] == "observed" for row in rows) and
-            all(row["direct_viable"] >= 16 and row["descendant_births"] >= 16 for row in (anchor, endpoint))):
-        start_fraction = Fraction(anchor["retained_processing"], anchor["direct_viable"])
-        end_fraction = Fraction(endpoint["retained_processing"], endpoint["direct_viable"])
-        qualified = start_fraction >= Fraction(3, 4) and start_fraction - end_fraction >= Fraction(1, 4)
-    return {"stride": stride, "seed": seed, "measurable_loss": qualified, "windows": rows}
+    return {"stride": stride, "seed": seed, "measurable_loss": measurable_loss(rows), "windows": rows}
 
 
 def main():

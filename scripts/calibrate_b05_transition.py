@@ -61,12 +61,14 @@ def read_anchor(path, swapped):
     return state, metrics, genomes
 
 
-def replay(binary, checkpoint, ticks, target, schedule="fixed"):
+def replay(binary, checkpoint, ticks, target, schedule="fixed", *, birth_genomes=False):
     target.mkdir()
     args = ["resume", "--checkpoint", checkpoint, "--ticks", str(ticks), "--out", target / FILES[0]]
     if schedule != "fixed":
         args.extend(("--food-schedule", schedule))
     args.extend(("--events", target / FILES[1]))
+    if birth_genomes:
+        args.append("--birth-genomes")
     run_command(binary, args, target / FILES[2], target / "worker.stderr")
 
 
@@ -131,11 +133,17 @@ def receipts(path, names):
     return {name: sha256(path / name) for name in names}
 
 
+def verify_segmented_replay(segments, full):
+    header, metrics = (full / FILES[2]).read_bytes().split(b"\n", 1)
+    events = b"".join((folder / FILES[1]).read_bytes() for folder in segments)
+    chunks = [(folder / FILES[2]).read_bytes().split(b"\n", 1) for folder in segments]
+    require((segments[-1] / FILES[0]).read_bytes() == (full / FILES[0]).read_bytes() and
+            events == (full / FILES[1]).read_bytes() and all(name == header for name, _ in chunks) and
+            b"".join(payload for _, payload in chunks) == metrics, "checkpoint replay changed the trajectory")
+
+
 def verify_phase_replay(first, second, full):
-    require((second / FILES[0]).read_bytes() == (full / FILES[0]).read_bytes() and
-            (first / FILES[1]).read_bytes() + (second / FILES[1]).read_bytes() == (full / FILES[1]).read_bytes() and
-            (first / FILES[2]).read_bytes() + (second / FILES[2]).read_bytes().split(b"\n", 1)[1] ==
-            (full / FILES[2]).read_bytes(), "phase checkpoint replay changed the trajectory")
+    verify_segmented_replay((first, second), full)
 
 
 def assess_branch(path, anchor, baseline, genomes, swapped, schedule, binary):

@@ -125,6 +125,8 @@ FixtureConfig read_fixture_config(const std::filesystem::path& path) {
         } else if (key == "founder_program" && number >= 1 &&
                    number <= static_cast<std::uint64_t>(FounderProgram::shared_mask)) {
             config.founder_program = static_cast<FounderProgram>(number);
+        } else if (key == "founder_uptake_request" && number > 0 && number <= std::numeric_limits<std::uint16_t>::max()) {
+            config.founder_uptake_request = static_cast<std::uint16_t>(number);
         } else {
             fail("unknown key or unsupported schema version");
         }

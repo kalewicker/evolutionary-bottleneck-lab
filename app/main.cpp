@@ -11,16 +11,16 @@ namespace {
 
 void usage(std::ostream& output) {
     output << "Usage: ebl {validate|fixture|calibrate} --config PATH\n";
-    output << "       ebl checkpoint --config PATH --out PATH [--ticks N] [--events PATH]\n"
+    output << "       ebl checkpoint --config PATH --out PATH [--ticks N] [--events PATH [--birth-genomes]]\n"
               "       ebl resume --checkpoint PATH --ticks N --out PATH"
-              " [--insertion-policy {random-block|duplication}] [--food-schedule NAME] [--events PATH]\n"
+              " [--insertion-policy {random-block|duplication}] [--food-schedule NAME] [--events PATH [--birth-genomes]]\n"
               "           Food schedules: mixed, yield-sham, mixed-5-11, yield-sham-5-11, direct-match-5-11\n"
               "       ebl inspect --checkpoint PATH\n"
               "       ebl b01-probe --fixture {accessible|exhausted}\n"
               "       ebl b01-probe --checkpoint PATH --entity ID\n"
               "       ebl b01-population --checkpoint PATH --entities N --edits-per-operator N --seed N\n"
               "       ebl b01-endpoint --checkpoint PATH --entities N --draws N --seed N\n"
-              "       ebl b05-probe --checkpoint PATH --entities N --seed N\n";
+              "       ebl b05-probe --checkpoint PATH --entities N --seed N [--uptake-cap N]\n";
 }
 
 int run_world(const ebl::FixtureConfig& config, const ebl::Genome& founder, bool calibrate) {
@@ -112,7 +112,7 @@ int main(int argc, char** argv) {
             return 2;
         }
         const auto config = ebl::read_fixture_config(argv[3]);
-        const auto founder = ebl::replication_founder(config.founder_program);
+        const auto founder = ebl::replication_founder(config.founder_program, config.founder_uptake_request);
         if (founder.size() > config.world.max_genome) {
             throw std::invalid_argument("max_genome is shorter than the replication founder");
         }

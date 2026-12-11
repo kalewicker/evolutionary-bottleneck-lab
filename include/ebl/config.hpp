@@ -39,6 +39,7 @@ struct FixtureConfig {
     std::uint64_t ticks = 256;
     FounderProgram founder_program = FounderProgram::original;
     WorldConfig world;
+    std::uint16_t founder_uptake_request = 32;
 };
 
 void validate(const WorldConfig& config);

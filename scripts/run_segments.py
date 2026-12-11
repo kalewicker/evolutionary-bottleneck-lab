@@ -75,19 +75,24 @@ def observation(row):
     return values
 
 
-def event_records(stream):
+def event_records(stream, *, birth_genomes=False):
     fields = {"schema", "tick", "sequence", "type", "entity", "parent", "founder", "cell"}
     edit_fields = {"policy", "outcome", "before", "length", "gap", "source", "retained", "final_length", "paid"}
     for line in stream:
         record = json.loads(line)
         kind = record.get("type") if isinstance(record, dict) else None
         expected = fields | edit_fields if kind == "block_insertion" else fields
+        if kind == "birth" and birth_genomes:
+            expected = expected | {"genome"}
+            genome = record.get("genome")
+            require(type(genome) is str and 32 <= len(genome) <= 8192 and len(genome) % 8 == 0 and
+                    re.fullmatch(r"[0-9a-f]+", genome), "invalid birth genome")
         if kind == "death" and "cause" in record:
             require(record["cause"] == "lifespan", "unknown death cause")
             expected = expected | {"cause"}
         require(kind in ("birth", "death", "block_insertion") and set(record) == expected,
                 "invalid event record")
-        require(all(type(record[name]) is int for name in expected - {"type", "policy", "outcome", "cause"}),
+        require(all(type(record[name]) is int for name in expected - {"type", "policy", "outcome", "cause", "genome"}),
                 "invalid event field")
         yield record
 
@@ -106,11 +111,11 @@ def read_insertion(event, policy):
     return outcome
 
 
-def read_segment(folder, start, end, previous, policy):
+def read_segment(folder, start, end, previous, policy, *, birth_genomes=False):
     with (folder / "metrics.csv").open(newline="") as metrics, (folder / "events.jsonl").open() as events:
         rows = csv.DictReader(metrics)
         require(rows.fieldnames == METRICS, "invalid metric header")
-        records = event_records(events)
+        records = event_records(events, birth_genomes=birth_genomes)
         current = next(records, None)
         last = previous
         for tick in range(start + 1, end + 1):

@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -103,13 +104,24 @@ void metrics(const ebl::World& world) {
               << l.admitted << ',' << l.rejected << ',' << l.dissipated << ',' << stored << '\n';
 }
 
+void write_birth_genome(std::ostream& output, const ebl::Genome& genome) {
+    constexpr std::string_view hex = "0123456789abcdef";
+    output << ",\"genome\":\"";
+    for (const auto& instruction : genome) {
+        for (const auto byte : {static_cast<std::uint8_t>(instruction.op), instruction.a, instruction.b, instruction.c}) {
+            output << hex[byte >> 4U] << hex[byte & 15U];
+        }
+    }
+    output << '"';
+}
+
 void write_events(std::ostream& output, const std::vector<ebl::LifecycleEvent>& events,
-                  std::uint64_t tick) {
+                  const ebl::World& world, bool birth_genomes) {
     for (std::size_t i = 0; i < events.size(); ++i) {
         const auto& event = events[i];
         const char* type = event.kind == ebl::EventKind::birth ? "birth" :
                            event.kind == ebl::EventKind::death ? "death" : "block_insertion";
-        output << "{\"schema\":1,\"tick\":" << tick << ",\"sequence\":" << i
+        output << "{\"schema\":1,\"tick\":" << world.tick() << ",\"sequence\":" << i
                << ",\"type\":\"" << type
                << "\",\"entity\":" << event.entity << ",\"parent\":" << event.parent
                << ",\"founder\":" << event.founder << ",\"cell\":" << event.cell;
@@ -128,18 +140,27 @@ void write_events(std::ostream& output, const std::vector<ebl::LifecycleEvent>& 
         if (event.lifespan_expired) {
             output << ",\"cause\":\"lifespan\"";
         }
+        if (birth_genomes && event.kind == ebl::EventKind::birth) {
+            // Newborns join the activation roster on the next tick.
+            write_birth_genome(output, world.entities().at(event.entity).genome);
+        }
         output << "}\n";
     }
 }
 
-void advance(ebl::World& world, std::uint64_t ticks, const fs::path& out,
-             const std::optional<fs::path>& event_path) {
+struct EventOptions {
+    std::optional<fs::path> path;
+    bool birth_genomes = false;
+};
+
+void advance(ebl::World& world, std::uint64_t ticks, const fs::path& out, const EventOptions& event_options) {
     if (fs::exists(fs::symlink_status(out))) {
         throw std::invalid_argument("output checkpoint already exists");
     }
     std::optional<StagingFile> event_stage;
     std::ofstream event_output;
     std::vector<ebl::LifecycleEvent> events;
+    const auto& event_path = event_options.path;
     if (event_path) {
         if (fs::exists(fs::symlink_status(*event_path)) ||
             fs::absolute(*event_path).lexically_normal() == fs::absolute(out).lexically_normal()) {
@@ -157,7 +178,7 @@ void advance(ebl::World& world, std::uint64_t ticks, const fs::path& out,
         world.step(event_stage ? &events : nullptr);
         metrics(world);
         if (event_stage) {
-            write_events(event_output, events, world.tick());
+            write_events(event_output, events, world, event_options.birth_genomes);
         }
     }
     if (!std::cout.flush()) {
@@ -209,14 +230,15 @@ ebl::FoodSchedule parse_food_schedule(std::string_view name) {
     throw std::invalid_argument("unknown food schedule");
 }
 
-std::optional<fs::path> parse_events(int argc, char** argv, int next) {
+EventOptions parse_events(int argc, char** argv, int next) {
     if (argc == next) {
-        return std::nullopt;
+        return {};
     }
-    if (argc != next + 2 || std::string_view(argv[next]) != "--events") {
-        throw std::invalid_argument("expected optional --events PATH");
+    const bool birth_genomes = argc == next + 3 && std::string_view(argv[next + 2]) == "--birth-genomes";
+    if ((argc != next + 2 && !birth_genomes) || std::string_view(argv[next]) != "--events") {
+        throw std::invalid_argument("expected optional --events PATH [--birth-genomes]");
     }
-    return fs::path(argv[next + 1]);
+    return {fs::path(argv[next + 1]), birth_genomes};
 }
 
 void probe(int argc, char** argv) {
@@ -285,7 +307,8 @@ std::optional<int> replay_command(int argc, char** argv) {
             ticks = parse_ticks(argv[7]);
             next = 8;
         }
-        ebl::World world(config.world, config.seed, ebl::replication_founder(config.founder_program));
+        auto founder = ebl::replication_founder(config.founder_program, config.founder_uptake_request);
+        ebl::World world(config.world, config.seed, founder);
         advance(world, ticks, argv[5], parse_events(argc, argv, next));
     } else if (command == "resume") {
         if (argc < 8 || std::string_view(argv[2]) != "--checkpoint" ||
@@ -323,17 +346,28 @@ std::optional<int> replay_command(int argc, char** argv) {
     } else if (command == "b01-endpoint") {
         population_probe(argc, argv, true);
     } else if (command == "b05-probe") {
-        if (argc != 8 || std::string_view(argv[2]) != "--checkpoint" ||
+        if ((argc != 8 && argc != 10) || std::string_view(argv[2]) != "--checkpoint" ||
             std::string_view(argv[4]) != "--entities" || std::string_view(argv[6]) != "--seed") {
-            throw std::invalid_argument("expected b05-probe --checkpoint PATH --entities N --seed N");
+            throw std::invalid_argument("expected b05-probe --checkpoint PATH --entities N --seed N [--uptake-cap N]");
         }
         const auto count = decimal(argv[5], "expected an integer entity count");
         if (count == 0 || count > 256) {
             throw std::invalid_argument("expected entities in [1, 256]");
         }
         const auto seed = decimal(argv[7], "expected an integer seed");
+        std::optional<std::uint32_t> uptake_cap;
+        if (argc == 10) {
+            if (std::string_view(argv[8]) != "--uptake-cap") {
+                throw std::invalid_argument("expected --uptake-cap N");
+            }
+            const auto value = decimal(argv[9], "expected a positive decimal uptake cap");
+            if (value == 0 || value > std::numeric_limits<std::uint32_t>::max()) {
+                throw std::invalid_argument("uptake cap must fit a positive uint32");
+            }
+            uptake_cap = static_cast<std::uint32_t>(value);
+        }
         const auto world = load_checkpoint(argv[3]);
-        print_b05(world, static_cast<std::uint32_t>(count), seed);
+        print_b05(world, static_cast<std::uint32_t>(count), seed, uptake_cap);
     } else {
         return std::nullopt;
     }
