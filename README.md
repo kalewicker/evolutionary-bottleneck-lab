@@ -92,3 +92,5 @@ The [native mutation assay](docs/B05i-001-closeout.md) found 257 viable processi
 In the [rare-founder competition](docs/B05j-001-closeout.md), each deletion established at all 16 tested positions on direct food. Late birth share exceeded the matched neutral lineage by 4.6–11.6 percentage points across layouts.
 
 In the [native direct-food panel](docs/B05k-001-closeout.md), both deletions arose without seeding and survived to the endpoint. One of four native worlds met the processing-loss criterion, below the four-world requirement.
+
+The full retention census found declines of 10.2–18.1 percentage points across those four native worlds. The layout with the passing 26.7-point sample had an 18.1-point census decline. [Census results](docs/B05l-001-closeout.md)

@@ -46,6 +46,8 @@ E04 left the duplication benefit uncertain at the pilot scale. E05 was deferred 
 
 [B05k-001](B05k-001-closeout.md) recorded de novo births and endpoint carriers for both deletions under native mutation. None of the exact origins cleared the late establishment floor. One of four native worlds met the sampled loss criterion, and all four controls passed. The cap-48 native baseline remains unqualified for E06.
 
+B05l-001 assayed all living organisms at the B05k observation ticks. Full-population processing declined in all four native worlds and stayed below the 25-point gate. In the layout with the passing sample, the census decline was 18.1 points and independent uniform samples of 32 organisms from its two saved populations would satisfy the original gate with 17.2% probability. [B05l-001 closeout](B05l-001-closeout.md)
+
 Specify recipe batching and test the full path through uptake, conversion and reproduction. The draft one-batch R1 → R2 → R0 chain yields two R0 for two PROCESS instructions and an ABSORB. At one energy per instruction that cycle consumes at least one more energy than it yields. Select a calibrated recipe schedule only after a functional processor has an advantage over a cost-matched, processing-disabled version under the processing schedule. Include direct-food competition as a reference. Freeze the offered resource schedule and the direct-food sham before branching. Report admitted potential energy, saturation and realized intake as measured outcomes.
 
 ## B09 retention
