@@ -70,22 +70,23 @@ def replay(binary, checkpoint, ticks, target, schedule="fixed"):
     run_command(binary, args, target / FILES[2], target / "worker.stderr")
 
 
-def lineage_counts(path, start, end, swapped):
+def lineage_counts(path, start, end, groups):
     alive = start.ancestry.copy()
     next_id = start.next_id
     counts = Counter()
+    cell_count = start.config["width"] * start.config["height"]
     with path.open(encoding="utf-8") as stream:
         for event in event_records(stream):
             entity, parent, founder, tick = (event[key] for key in ("entity", "parent", "founder", "tick"))
-            require(1 <= founder <= CONFIG["founders"] and 0 <= event["cell"] < 256, "invalid lineage observation")
-            group = "processor" if processor_lineage(founder, swapped) else "other"
+            require(founder in groups and 0 <= event["cell"] < cell_count, "invalid lineage observation")
+            group = groups[founder]
             if event["type"] == "birth":
                 require(entity == next_id and parent in alive and alive[parent][1] == founder,
                         "birth disagrees with ancestry")
                 alive[entity] = (parent, founder, tick)
                 next_id += 1
                 counts[f"{group}_births"] += 1
-                counts[f"{group}_descendant_births"] += parent > CONFIG["founders"]
+                counts[f"{group}_descendant_births"] += parent > start.config["founders"]
             else:
                 require(event["type"] == "death" and entity in alive and alive[entity][:2] == (parent, founder),
                         "death disagrees with ancestry")
@@ -95,11 +96,10 @@ def lineage_counts(path, start, end, swapped):
                         "expiry disagrees with recorded age")
                 counts[f"{group}_deaths"] += 1
     require(alive == end.ancestry and next_id == end.next_id, "events disagree with the endpoint census")
-    for group in ("processor", "other"):
+    for group in dict.fromkeys(groups.values()):
         for field in ("births", "descendant_births", "deaths"):
             counts.setdefault(f"{group}_{field}", 0)
-        counts[f"{group}_live"] = sum(processor_lineage(founder, swapped) == (group == "processor")
-                                      for _, founder, _ in alive.values())
+        counts[f"{group}_live"] = sum(groups[founder] == group for _, founder, _ in alive.values())
     return dict(counts)
 
 
@@ -122,7 +122,8 @@ def audit_phase(folder, start, metrics, genomes, swapped, schedule, offer):
             "material and energy accounting disagree")
     require(offer[1] or (delta["stage_one_batches"] == delta["stage_two_batches"] == 0),
             "direct-only branch converted raw food")
-    counts = lineage_counts(folder / FILES[1], start, end, swapped)
+    groups = {i: "processor" if processor_lineage(i, swapped) else "other" for i in range(1, CONFIG["founders"] + 1)}
+    counts = lineage_counts(folder / FILES[1], start, end, groups)
     return end, terminal, {**counts, **delta}
 
 

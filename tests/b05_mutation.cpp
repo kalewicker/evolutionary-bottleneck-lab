@@ -1,5 +1,6 @@
 #include "ebl/b05.hpp"
 
+#include <charconv>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -98,11 +99,60 @@ void run() {
     }
 }
 
+std::uint64_t argument(std::string_view text) {
+    std::uint64_t value{};
+    const auto end = text.data() + text.size();
+    const auto parsed = std::from_chars(text.data(), end, value);
+    if (parsed.ec != std::errc{} || parsed.ptr != end) {
+        throw std::invalid_argument("expected an unsigned decimal seed or founder ID");
+    }
+    return value;
+}
+
+void establishment_anchor(std::uint64_t seed, ebl::EntityId focal, std::string_view arm) {
+    ebl::WorldConfig config;
+    config.width = config.height = 16;
+    config.founders = 16;
+    config.processing_enabled = 1;
+    config.genome_maintenance_stride = maintenance;
+    config.uptake_cap = uptake;
+    config.lifespan_ticks = 192;
+    if (focal == 0 || focal > config.founders) {
+        throw std::invalid_argument("focal founder ID is outside the starter population");
+    }
+    const auto processor = ebl::replication_founder(ebl::FounderProgram::shared_processor, uptake);
+    std::vector genomes(config.founders, processor);
+    if (arm == "delete-stage-1" || arm == "delete-stage-2") {
+        const auto recipe = static_cast<std::uint8_t>(arm == "delete-stage-1" ? 1 : 2);
+        const auto at = static_cast<std::size_t>(focal - 1);
+        const auto site = static_cast<std::ptrdiff_t>(20 + recipe);
+        const ebl::Instr expected{ebl::Op::process, 0, 0, recipe};
+        if (genomes[at].at(static_cast<std::size_t>(site)) != expected) {
+            throw std::logic_error("unexpected recipe at the assigned deletion site");
+        }
+        genomes[at].erase(genomes[at].begin() + site);
+    } else if (arm != "neutral") {
+        throw std::invalid_argument("expected neutral, delete-stage-1 or delete-stage-2");
+    }
+    const ebl::World world(config, seed, std::span<const ebl::Genome>(genomes));
+    const auto bytes = world.checkpoint();
+    std::cout.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    if (!std::cout.flush()) {
+        throw std::runtime_error("cannot write establishment checkpoint");
+    }
+}
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
     try {
-        run();
+        if (argc == 1) {
+            run();
+        } else if (argc == 5 && std::string_view(argv[1]) == "establishment-anchor") {
+            establishment_anchor(argument(argv[2]), argument(argv[3]), argv[4]);
+        } else {
+            throw std::invalid_argument("expected establishment-anchor SEED FOCAL ARM or no arguments");
+        }
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

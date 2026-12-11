@@ -28,6 +28,7 @@ class ProcessingCheckpoint:
     next_id: int
     genomes: dict[int, bytes]
     ancestry: dict[int, tuple[int, int, int]]
+    cells: dict[int, int]
     maintenance: int
     schedule: int
     activation: int
@@ -53,10 +54,11 @@ def read_processing_checkpoint(path):
     offset = 276 + 24 * config["width"] * config["height"]
     count, = struct.unpack_from("<I", raw, offset)
     offset += 4
-    genomes, ancestry = {}, {}
+    genomes, ancestry, cells = {}, {}, {}
     for _ in range(count):
-        entity, parent, founder, born_at = struct.unpack_from("<4Q", raw, offset)
+        entity, parent, founder, born_at, cell = struct.unpack_from("<4QI", raw, offset)
         ancestry[entity] = (parent, founder, born_at)
+        cells[entity] = cell
         offset += 80
         for field in range(4):
             length, = struct.unpack_from("<I", raw, offset)
@@ -74,7 +76,7 @@ def read_processing_checkpoint(path):
         require(lifespan > 0, "invalid checkpoint lifespan")
         offset += 4
     require(offset + 8 == len(raw) and len(genomes) == count, "processing inventory length differs")
-    return ProcessingCheckpoint(config, tick, next_id, genomes, ancestry, maintenance, schedule, activation,
+    return ProcessingCheckpoint(config, tick, next_id, genomes, ancestry, cells, maintenance, schedule, activation,
                                 material, lifespan)
 
 
