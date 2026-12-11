@@ -53,4 +53,6 @@ The [continuation diagnosis](B05h-001-closeout.md) held the final offers through
 
 The [native mutation assay](B05i-001-closeout.md) runs the shared pathway arenas at cap 48 and maintenance stride 32. Deleting either PROCESS instruction preserved direct-food reproduction and removed raw-derived uptake in both arenas. The ordinary kernel produced faster viable loss proposals in each of four fixed draw streams.
 
+The [rare-founder competition](B05j-001-closeout.md) introduced each deletion at one of sixteen founder positions on direct food. Both lineages exceeded the matched neutral birth share in every layout and reached 11.7–20.5% of the endpoint population.
+
 A nonzero `lifespan_ticks` expires an organism before activation once its completed-tick age reaches the lifespan. Expired organisms release occupancy and dissipate their residual energy. Their death record has `cause: lifespan`. The setting persists in checkpoint format 5. The [fixed-lifespan calibration](B05b-002-closeout.md) restored turnover while keeping the original isolated assay and processing loss thresholds.

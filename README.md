@@ -88,3 +88,5 @@ In the [staged transition](docs/B05g-001-closeout.md), mixed food raised the pro
 The [delayed reversal diagnosis](docs/B05h-001-closeout.md) continued every staged branch to 512 ticks at its final ration. Processor birth share reached 40.4–47.4% in the added window. The bypass stayed ahead in every block.
 
 The [native mutation assay](docs/B05i-001-closeout.md) found 257 viable processing-loss proposals among 32,768 draws from the cap-48 processor. Of those, 109 reproduced faster in isolation. Two single-instruction deletions accounted for 89 of the faster draws.
+
+In the [rare-founder competition](docs/B05j-001-closeout.md), each deletion established at all 16 tested positions on direct food. Late birth share exceeded the matched neutral lineage by 4.6–11.6 percentage points across layouts.
