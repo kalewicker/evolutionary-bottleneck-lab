@@ -72,6 +72,16 @@ def summarize_loss(rows, genomes, alleles, phenotypes):
                                for genome, count in sorted(loss.items())]}
 
 
+def assess_census(census, checkpoint, sampling_seed, alleles, phenotypes):
+    counts = observe(census, checkpoint, CENSUS_SIZE, sampling_seed, uptake_cap=48)
+    require(counts["sampled"] == counts["population"], "incomplete census")
+    genomes = read_processing_checkpoint(checkpoint).genomes
+    loss = summarize_loss(census["rows"], genomes, alleles, phenotypes)
+    require(counts["direct_viable"] == counts["retained_processing"] + loss["both_raw_loss"] + loss["raw_split"],
+            "viable census categories do not reconcile")
+    return counts, loss
+
+
 def census_window(folder, source, original_counts, seed, alleles, phenotypes, binary):
     tick = original_counts["tick"]
     checkpoint = source / FILES[0]
@@ -88,12 +98,8 @@ def census_window(folder, source, original_counts, seed, alleles, phenotypes, bi
     census = read_json(output)
     original = read_json(archived)
     require(census["rows"][:len(original["rows"])] == original["rows"], "census disagrees with the archived sample")
-    counts = observe(census, checkpoint, CENSUS_SIZE, sampling_seed, uptake_cap=48)
-    require(counts["sampled"] == counts["population"] == original_counts["population"], "census coverage differs")
-    genomes = read_processing_checkpoint(checkpoint).genomes
-    loss = summarize_loss(census["rows"], genomes, alleles, phenotypes)
-    require(counts["direct_viable"] == counts["retained_processing"] + loss["both_raw_loss"] + loss["raw_split"],
-            "viable census categories do not reconcile")
+    counts, loss = assess_census(census, checkpoint, sampling_seed, alleles, phenotypes)
+    require(counts["population"] == original_counts["population"], "census coverage differs from archived sample")
     return {"tick": tick, "status": original_counts["status"], "descendant_births": original_counts["descendant_births"],
             **counts, **loss, "archived_sample": {key: original_counts[key] for key in counts},
             "files": {"checkpoint": before, "archived_probe": sha256(archived), "census": sha256(output),

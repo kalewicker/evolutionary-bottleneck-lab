@@ -82,7 +82,7 @@ def read_anchor(folder, seed, arm):
 
 
 class BirthAudit:
-    def __init__(self, anchor):
+    def __init__(self, anchor, *, late_start=END_TICK - SEGMENT_TICKS):
         self.alive = anchor.ancestry.copy()
         self.genomes = anchor.genomes.copy()
         self.parent = self.genomes[1]
@@ -93,6 +93,7 @@ class BirthAudit:
         self.founders = anchor.config["founders"]
         self.lifespan = anchor.lifespan
         self.max_genome = anchor.config["max_genome"]
+        self.late_start = late_start
 
     def birth(self, entity, parent, founder, tick, genome):
         require(entity == self.next_id and parent in self.alive and self.alive[parent][1] == founder,
@@ -106,7 +107,7 @@ class BirthAudit:
             if genome == source:
                 origin = self.carriers[parent]
                 self.origins[origin]["descendant_births"] += 1
-                self.origins[origin]["late_descendant_births"] += tick > END_TICK - SEGMENT_TICKS
+                self.origins[origin]["late_descendant_births"] += tick > self.late_start
             else:
                 origin = entity
                 self.origins[origin] = {"entity": entity, "tick": tick, "parent": parent, "allele": self.alleles[genome],
@@ -146,6 +147,24 @@ class BirthAudit:
                 for entity, row in self.origins.items()]
 
 
+def audit_population_segment(folder, start, metrics, audit, arm):
+    tick = int(folder.name)
+    end = read_processing_checkpoint(folder / FILES[0])
+    terminal = read_segment(folder, start.tick, tick, metrics, "ordinary", birth_genomes=True)
+    require(end.tick == tick and end.config == start.config and end.maintenance == start.maintenance and
+            end.lifespan == start.lifespan and end.schedule == end.activation == 0 and
+            end.next_id == terminal["births"] + start.config["founders"] + 1 and
+            len(end.genomes) == terminal["live"], "segment census or configuration differs")
+    require(end.offer == (16 * 256 * tick, 0) and end.material[0] == terminal["admitted"] and
+            end.material[1] == terminal["rejected"] and not any(end.material[2:6]), "direct-food ledger differs")
+    counts = audit.window(folder / FILES[1], end)
+    require(arm == "native" or not counts["changed_births"], "mutation-off birth changed genome")
+    effort = terminal["instructions"] - metrics["instructions"]
+    row = {"tick": tick, "live": terminal["live"], **counts,
+           "births_per_1000_instructions": 1000 * counts["births"] / effort if effort else None}
+    return end, terminal, row
+
+
 def audit_world(folder, seed, arm):
     require((folder / "world.toml").read_text(encoding="utf-8") == config_text(seed, arm), "world config differs")
     start, metrics = read_anchor(folder, seed, arm)
@@ -159,19 +178,8 @@ def audit_world(folder, seed, arm):
     windows, census = [], []
     for segment in segments:
         tick = int(segment.name)
-        end = read_processing_checkpoint(segment / FILES[0])
-        terminal = read_segment(segment, start.tick, tick, metrics, "ordinary", birth_genomes=True)
-        require(end.tick == tick and end.config == start.config and end.maintenance == start.maintenance and
-                end.lifespan == start.lifespan and end.schedule == end.activation == 0 and
-                end.next_id == terminal["births"] + start.config["founders"] + 1 and
-                len(end.genomes) == terminal["live"], "segment census or configuration differs")
-        require(end.offer == (16 * 256 * tick, 0) and end.material[0] == terminal["admitted"] and
-                end.material[1] == terminal["rejected"] and not any(end.material[2:6]), "direct-food ledger differs")
-        counts = audit.window(segment / FILES[1], end)
-        require(arm == "native" or not counts["changed_births"], "mutation-off birth changed genome")
-        effort = terminal["instructions"] - metrics["instructions"]
-        census.append({"tick": tick, "live": terminal["live"], **counts,
-                       "births_per_1000_instructions": 1000 * counts["births"] / effort if effort else None})
+        end, terminal, row = audit_population_segment(segment, start, metrics, audit, arm)
+        census.append(row)
         names = (*FILES, "worker.stderr")
         if tick in OBSERVATIONS:
             sampled = observe(read_json(segment / "probe.json"), segment / FILES[0], SAMPLE, probe_seed(seed, tick),
