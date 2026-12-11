@@ -55,4 +55,6 @@ The [native mutation assay](B05i-001-closeout.md) runs the shared pathway arenas
 
 The [rare-founder competition](B05j-001-closeout.md) introduced each deletion at one of sixteen founder positions on direct food. Both lineages exceeded the matched neutral birth share in every layout and reached 11.7–20.5% of the endpoint population.
 
+The [native direct-food panel](B05k-001-closeout.md) traced both exact deletions from accepted births in populations founded by processors. Use `--events PATH --birth-genomes` to record each accepted birth genome as hexadecimal instruction bytes. An explicit `b05-probe --uptake-cap 48` selects cap 48 in all assay arenas and records the choice in the report. One of four native worlds met the loss criterion.
+
 A nonzero `lifespan_ticks` expires an organism before activation once its completed-tick age reaches the lifespan. Expired organisms release occupancy and dissipate their residual energy. Their death record has `cause: lifespan`. The setting persists in checkpoint format 5. The [fixed-lifespan calibration](B05b-002-closeout.md) restored turnover while keeping the original isolated assay and processing loss thresholds.

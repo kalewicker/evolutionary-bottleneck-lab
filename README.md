@@ -90,3 +90,5 @@ The [delayed reversal diagnosis](docs/B05h-001-closeout.md) continued every stag
 The [native mutation assay](docs/B05i-001-closeout.md) found 257 viable processing-loss proposals among 32,768 draws from the cap-48 processor. Of those, 109 reproduced faster in isolation. Two single-instruction deletions accounted for 89 of the faster draws.
 
 In the [rare-founder competition](docs/B05j-001-closeout.md), each deletion established at all 16 tested positions on direct food. Late birth share exceeded the matched neutral lineage by 4.6–11.6 percentage points across layouts.
+
+In the [native direct-food panel](docs/B05k-001-closeout.md), both deletions arose without seeding and survived to the endpoint. One of four native worlds met the processing-loss criterion, below the four-world requirement.
